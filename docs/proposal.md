@@ -1,0 +1,225 @@
+# How Many Tries Does It Take? Auditing and Repairing Object-Count Failures in Text-to-Image Models
+
+**Course:** I2ML 2026 — Term Project (Investigation Track)
+**Proposal due:** 2026-11-03
+**Team:** 4–6 students (names/TBD — fill in before submission)
+
+| Role | Member | Responsibility |
+|---|---|---|
+| Lead / coordination | TBD | schedule, integration, report |
+| Generation infra | TBD | model runners, seed control, image bank |
+| Evaluation & annotation | TBD | judges, human study, agreement analysis |
+| Interventions | TBD | resampling / prompt rewriting experiments |
+| Analysis & writing | TBD | statistics, figures, guidelines |
+
+---
+
+## 1. Motivation and problem statement
+
+Text-to-image (T2I) models produce photorealistic images but routinely ignore the
+**number** of objects requested. Ask for "seven apples" and you often get five, or nine,
+or a pile where instances merge. This is not a cosmetic flaw: exact counts matter for
+product photography, educational figures, icon sets, storyboards, synthetic training
+data, and any downstream pipeline that assumes "N items in the image".
+
+The failure is well documented but poorly characterized at the operating point that
+matters:
+
+- **T2ICountBench** (Guo et al., 2025/26) evaluates 15 models at counts 1–15 with human
+  labels: no model exceeds 50% average accuracy; counts 6–10 fall to 10–30%, counts
+  11–15 to <10%.
+- **GenEval 2** (Kamath et al., 2025) shows that counting is still the weakest skill for
+  state-of-the-art models (Gemini 2.5 Flash Image: 70.1% human-judged counting score;
+  69.2% under Soft-TIFA), even though the original GenEval counting subset (2–4 objects)
+  is saturated.
+- **NumBench** (Wadhwa et al., 2026) shows count accuracy collapsing with N up to 100 and
+  that requested count dominates layout and composition as a difficulty factor.
+- Fixes exist (CountGen, CountDiffusion, CountCluster, CountSteer, CountLoop) but they
+  are **white-box, method-heavy, and aimed at high counts**. A practitioner with a
+  consumer GPU or an image API has no evidence-based answer to the practical question:
+  *given a limited budget of generated images, what should I actually do?*
+
+Three measurement gaps make the existing numbers hard to use:
+
+1. **Judges are unaudited where they matter.** Detectors miss occluded/merged instances
+   and double-count reflections; VLMs miscount dense scenes. GenEval 2 shows automated
+   scores can drift by up to 17.7 pp from human judgment. Yet judge↔human agreement as a
+   function of count and clutter is rarely reported.
+2. **Single-sample reporting hides the distribution.** Binary "correct/incorrect" on 1–4
+   samples cannot tell us whether the model is biased low, high-variance, or simply
+   capped. The distribution p(k̂ | N) determines whether resampling can even help.
+3. **No compute axis.** Best-of-N with a verifier, prompt rewriting, and decoding tweaks
+   are the strategies people actually use, but their accuracy-per-image Pareto curves
+   have not been measured at low counts.
+
+**Research question.** At counts N = 1–12, on models that run on consumer hardware:
+how are count errors distributed, how reliable are the automatic judges, and which
+budgeted inference-time strategy buys the most exact-count accuracy per generated image?
+
+**Hypotheses.**
+- H1: Accuracy decays with N and the error is **asymmetric** — undercount dominates,
+  with bias growing roughly linearly in N and variance peaking in the middle of the range.
+- H2: Detector-based judges **overestimate** accuracy in cluttered scenes (merges counted
+  as one) and VLM judges are noisy above ~6 objects; the ranking of models can change
+  depending on the judge.
+- H3: Best-of-B resampling with a verifier gives large early gains (B ≤ 4) and saturates;
+  prompt-level layout/enumeration helps at N ≥ 6 but not at N ≤ 4.
+- H4: Most residual errors are **instance-level** (merged/occluded/duplicated), not
+  category-level; this predicts that region-level fixes, not prompt tweaks, are the
+  real solution.
+
+---
+
+## 2. Proposed approach
+
+### 2.1 Models under investigation
+
+Chosen to be runnable on an 8 GB consumer GPU (RTX 5060 laptop) and to span capability
+levels:
+
+1. **Stable Diffusion 1.5** — weak anchor, 512 px, fast, widely used as a baseline.
+2. **SDXL Base 1.0** — stronger open anchor, 768–1024 px. If SD3.5-Medium fits with CPU
+   offload, we add it as a third, more modern point; FLUX/Qwen-Image (12B/20B) are out of
+   reach on 8 GB VRAM.
+3. *(Optional, free-tier API)* one current commercial model for an external reference
+   point, budget permitting; not required for the analysis.
+
+No fine-tuning and no white-box interventions: the study is about what is observable
+and fixable from the outside.
+
+**Resources.** All generation runs locally: ~6 GPU-hours total on one RTX 5060 (8 GB),
+~12 GB of disk, no paid API required. Human labeling is the other cost: 720 images ×
+2 annotators ≈ 3.2 person-hours.
+
+### 2.2 Benchmark: CountProbe
+
+A controlled prompt suite, generated by us, with balanced factors:
+
+- **Counts:** N ∈ {1, 2, 3, 4, 5, 6, 7, 8, 10, 12}
+- **Categories (12):** apple, banana, orange, cup, bottle, book, chair, car, dog, cat,
+  teddy bear, umbrella (all COCO classes, so a detector judge is applicable; balanced
+  animate/inanimate, small/large, countable-in-a-pile vs must-be-separated).
+- **Phrasings (3):**
+  - numeral: "A photo of 5 apples on a wooden table."
+  - word: "A photo of five apples on a wooden table."
+  - explicit: "Exactly 5 apples on a wooden table — no more, no fewer."
+- **Scene (2):** plain background vs cluttered tabletop.
+
+= 12 × 10 × 3 × 2 = **720 prompts per model**, **k = 4 fixed seeds** each
+= 2,880 images per model, ~5,800 images total. Estimated runtime on the target GPU:
+~2 h for SD1.5 and ~5 h for SDXL; images and metadata are cached.
+
+### 2.3 Measurement
+
+- **Automatic judges:** YOLO11-x (COCO) at two confidence thresholds, and an open VLM
+  (Qwen2.5-VL-3B/7B or a free-tier API) prompted to return a structured count and a
+  per-instance list. Both judges are treated as *instruments to be calibrated*, not
+  ground truth.
+- **Human labels:** 720 images stratified over model × N × category × judge disagreement,
+  labeled by 2 annotators (exact count + instance boxes + error type: omission, merge,
+  occlusion, duplicate/reflection, category substitution, background false positive).
+  Disagreements adjudicated by a third member. Reported: Cohen's/Fleiss κ,
+  judge precision/recall/bias vs humans, stratified by N and clutter.
+- **Primary metric:** exact-match rate. **Secondary:** signed error k̂ − N, |error|,
+  success@B, images-per-success, judge-human agreement.
+
+### 2.4 Interventions (equal-budget comparison)
+
+Evaluated on a subset (N ∈ {4, 6, 8}, 8 categories, 3 phrasings):
+
+1. **Resampling + verification (best-of-B):** B = 1, 2, 4, 8. Selection by
+   (a) oracle human count (upper bound), (b) detector judge, (c) VLM judge. Reports the
+   **realistic** gain, not just the oracle.
+2. **Prompt rewriting:** (a) numeral→enumeration ("one apple here, one apple there…"),
+   (b) explicit grid/layout instruction ("arranged in a 2×3 grid"),
+   (c) LLM-written scene plan with positions. Zero extra images.
+3. **Decoding settings:** CFG scale {4, 7, 10}, resolution {512, 768} on SD1.5,
+   to separate "the model cannot count" from "the sampler was misconfigured".
+4. *(If time)* **One region-level baseline:** generate a background, then inpaint one
+   object per planned box (a simplified CountGen), as an upper bound for what
+   non-white-box methods can achieve.
+
+### 2.5 Analysis plan
+
+- **Distribution analysis:** heatmaps of p(k̂ | N) per model; mean bias and variance vs N;
+  over/under-count ratio; seed-to-seed variance (is failure stochastic or systematic?).
+- **Factor analysis:** mixed-effects logistic regression
+  `correct ~ N * model + phrasing + category + clutter + (1 | prompt)`, with odds ratios
+  and CIs; report the N at which accuracy crosses 50%.
+- **Judge audit:** agreement matrices, Bland–Altman-style bias plots, and a re-ranking
+  of models under each judge to show whether conclusions are judge-dependent.
+- **Budget analysis:** success@B curves with three selectors; cost-per-success curves;
+  break-even points ("resampling beats rewriting when B < …").
+- **Error anatomy:** taxonomy proportions with bootstrap CIs, conditioned on N and
+  clutter; qualitative grid of representative failures.
+
+---
+
+## 3. Expected results and evaluation plan
+
+We expect to produce:
+
+1. **CountProbe**, a controlled prompt set + ~5,800 generated images with human-verified
+   counts and error labels (released with code).
+2. **Empirical curves**: exact-match vs N for SD1.5/SDXL, with bias and variance, and the
+   count at which each model drops below 50% / 20%.
+3. **A judge audit**: quantified detector/VLM error as a function of count and clutter,
+   plus evidence of whether model rankings change with the judge.
+4. **A budgeted strategy comparison**: accuracy-per-image Pareto curves for resampling
+   (oracle/detector/VLM selection), prompt rewriting, layout hints, and decoding settings.
+5. **A practical guideline table**: for each N range, the cheapest strategy reaching a
+   target accuracy, and the expected number of images per success.
+
+**Success criteria for the project** (not for the models):
+- ≥ 700 human-labeled images with κ ≥ 0.6 on exact count; documented adjudication.
+- Statistically supported (mixed-effects, p < 0.05, CIs) effects of N, phrasing, clutter.
+- A budget curve with ≥ 3 strategies and a clear break-even statement.
+- Reproducible code: one command regenerates any figure from cached artifacts.
+
+**Evaluation of our own claims:** all main numbers reported with bootstrap 95% CIs over
+prompts (not images); judge-dependent claims reported under all judges; negative results
+(e.g., "prompt rewriting does not help") reported explicitly.
+
+---
+
+## 4. Timetable and division of work
+
+| Week | Dates | Milestone | Owner |
+|---|---|---|---|
+| W1 | 10/21–10/27 | Env + pilot (SD1.5, 150 images), finalize CountProbe, judge prototype | Infra + Eval |
+| W2 | 10/28–11/03 | **Proposal due 11/03**; 3-min talk; full SD1.5 generation | All |
+| W3 | 11/04–11/10 | SDXL generation; judge calibration; annotation batch 1 (350 imgs) | Infra + Eval |
+| W4 | 11/11–11/17 | Annotation batch 2; resampling experiments (B = 1,2,4,8) | Eval + Interv. |
+| W5 | 11/18–11/24 | Prompt rewriting + decoding ablations; error taxonomy | Interv. + Analysis |
+| W6 | 11/25–12/01 | Statistics, budget curves, first full draft | Analysis |
+| W7 | 12/02–12/08 | Figures, guideline table, code cleanup, internal review | All |
+| W8 | 12/09–12/16 | Final report, rehearsal, **presentation 12/17** | All |
+| — | 12/22, 12/24 | Backup presentation slots / final revisions | All |
+
+Work split: generation infra (1), judges + human study (1–2), interventions (1),
+statistics + figures (1), writing + coordination (1). Everyone annotates.
+
+**Risks and mitigations.**
+- *8 GB VRAM limits model size* → 512–768 px, fp16/attention slicing, SD1.5 + SDXL only;
+  optional API model as a reference.
+- *Detector is unreliable* → human audit is a first-class deliverable; report everything
+  under two judges.
+- *Annotation is slow* → 720 images, stratified sampling, two annotators, 8 s/image.
+- *Scope creep* → interventions are limited to the four listed; no training.
+
+---
+
+## 5. Relation to the Investigation Track
+
+The track asks to "select an existing AI model or system and identify its limitations or
+flaws; analyze when and why the model fails; propose and evaluate potential solutions, or
+develop practical guidelines." This project does exactly that for count control: it
+isolates the failure, audits the instruments used to measure it, tests cheap remedies
+under a fixed budget, and ends with guidelines rather than a new architecture.
+
+**References** (full notes in `docs/literature_review.md`): Ghosh et al. 2023 (GenEval);
+Kamath et al. 2025 (GenEval 2, arXiv:2512.16853); Guo et al. 2026 (T2ICountBench,
+arXiv:2503.06884); Wadhwa et al. 2026 (NumBench, arXiv:2608.28206); Binyamin et al. 2025
+(CountGen, CVPR); Li et al. 2025 (CountDiffusion, arXiv:2505.04347); Lee et al. 2025
+(CountCluster, arXiv:2508.10710); Boo et al. 2025 (CountSteer, arXiv:2511.11253);
+Mondal et al. 2026 (CountLoop, TMLR, arXiv:2508.16644).

@@ -1,0 +1,13 @@
+torch
+torchvision
+diffusers
+transformers
+accelerate
+safetensors
+ultralytics
+pillow
+pandas
+matplotlib
+numpy
+scipy
+statsmodels
