@@ -2,3 +2,4 @@
 __pycache__/
 results/images/
 yolo*.pt
+.DS_Store

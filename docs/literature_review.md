@@ -1,6 +1,6 @@
 # Literature Review — Object-Count Control in Text-to-Image Models
 
-Last updated: 2026-10-21
+Last updated: 2026-10-24
 
 Scope: what is already known about (i) how badly T2I models fail at exact object counts,
 (ii) why they fail, (iii) what fixes exist, and (iv) which measurement gaps remain.
@@ -47,16 +47,20 @@ This file motivates the proposal in `docs/proposal.md`.
 - 640,000 prompts, 1,600 categories, counts **1–100**, factorial design over
   composition (1 vs 2 categories), layout (free-form vs grid/scene/random guidance),
   and appearance.
-- Evaluates 5 commercial systems, 2 open models, 2 specialized counting methods with a
-  calibrated 3-detector metric (cw-NPS).
+- Evaluates 5 commercial systems (OpenAI, Gemini, Sora, Midjourney, Grok), 2 open models
+  (SDXL, FLUX.2 dev), and 2 specialized counting methods (CountGen, Bounded Attention)
+  with a calibrated 3-detector metric (cw-NPS).
+- **Design is breadth-oriented: one score per prompt, accuracy as the metric (no
+  seed-level resampling or variance analysis is reported).**
 - Findings: **requested count is the dominant factor**, then layout, then composition.
   All methods are weak above ~50 objects. Grid guidance is the best layout hint.
   A 14,400-image human study supports automated evaluation **up to count ~50**.
 - Proposes a "finite resolvable regions" process model: undercount grows ~quadratically
   at low occupancy due to collision; coordinated layouts mitigate it.
-- Implication: (a) high-count is a capacity/layout problem; (b) layout hints help;
-  (c) the low-count (1–12) regime where most real use lives is comparatively
-  under-studied with human-verified labels.
+- Implication: the descriptive question ("how often do models fail, and which factors
+  matter") is essentially solved at scale. What it cannot answer — because of the
+  one-sample-per-prompt design — is whether a given prompt is *ever* satisfiable, how much
+  of the error is seed variance, and whether the generated count responds to N at all.
 
 ### Other counting evaluations
 - **CountBench** (2024): 540 real images with 2–10 instances; evaluates *counting
@@ -138,24 +142,36 @@ rewrite, verify with a VLM, edit — has not been characterized with a cost budg
 
 ## 5. Positioning of this project
 
-We do **not** propose a new generative method. We propose an **investigation/audit**:
+We do **not** propose a new generative method or another counting benchmark. We propose an
+**investigation of a question the existing sampling designs cannot answer**:
 
-> Characterize the distribution and anatomy of count errors at N = 1–12 on open models
-> runnable on consumer GPUs, audit the automatic judges everyone relies on, and measure
-> which *budgeted inference-time strategies* (resampling + verification, prompt
-> rewriting/layout, decoding settings) actually buy accuracy per unit of compute.
+> When a requested count is wrong, is the error a stable property of the prompt
+> (structural), or a seed-level lottery (stochastic) — and therefore, is resampling a fix
+> or a waste of compute?
 
-Closest prior work and the gap:
+Why the existing work cannot answer it:
 
-- **NumBench (2026)**: huge, high-count, detector-centric, studies layout guidance but
-  not inference-budget strategies or judge error at low counts.
-- **T2ICountBench (2026)**: human-labeled but single-sample-per-prompt reporting,
-  no intervention comparison beyond prompt refinement, no judge audit.
-- **CountLoop (2026)**: strong method for high counts with white-box diffusion; no
-  cost/benefit comparison against trivial baselines such as best-of-N.
-- **GenEval 2 (2025)**: exposes judge drift but evaluates skills, not counting
-  interventions.
+- **NumBench (2026)** is the largest descriptive benchmark (640k prompts, 1–100 objects,
+  9 systems, calibrated detector metric, 14.4k human-validated images). Its design is
+  breadth: one score per prompt and accuracy as the metric. It therefore cannot
+  separate between-prompt from within-prompt variance, cannot estimate the slope of
+  E[k̂ | N], and cannot tell whether a prompt is ever satisfiable. It also does not study
+  interventions that a practitioner can apply (resampling, editing).
+- **T2ICountBench (2026)** samples 4 images per prompt but collapses them into a single
+  binary ("at least one of 4 correct"). It reports no distribution, no variance
+  decomposition, and no reachability.
+- **GenEval 2 (2025)** audits judge drift but evaluates skills, not the prompt×seed
+  distribution.
+- **CountLoop / CountGen / CountDiffusion / CountCluster / CountSteer** are white-box
+  methods; they report accuracy gains, not how much of the residual error is structural.
 
-Our deliverable is a measurement + decision-guideline contribution, which fits the
-Investigation Track ("analyze when and why the model fails; propose and evaluate
-potential solutions, or develop practical guidelines").
+Our unit of analysis is the **prompt × seed distribution** (16 seeds per prompt). The
+deliverables are (i) number-response curves with slopes, (ii) an ICC-style variance
+decomposition, (iii) reachability and success@k, and (iv) a cost-based decision rule for
+resampling versus restructuring. This is a measurement/diagnosis contribution, which fits
+the Investigation Track; it does not compete with NumBench on scale, and says so.
+
+**Risk we accept:** if the slope is near 1 and ICC near 0 (all seed noise), the framing
+loses its bite. The week-1 pilot is designed to detect that early; in that case we report
+the negative result and pivot to judge bias and the cost of reachability.
+

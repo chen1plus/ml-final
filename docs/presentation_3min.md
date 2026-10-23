@@ -1,69 +1,79 @@
 # 3-minute proposal talk (11/03)
 
-Target: 2:45 speaking + 15 s buffer. ~380–420 words.
+Target: 2:45 speaking + 15 s buffer. ~400 words.
+**Do not name NumBench in the talk.** If asked, use the Q&A line at the bottom.
 
 ---
 
 **[0:00–0:25] Hook**
 
-Show two images side by side: prompt "exactly seven apples", one image with 4, one with 11.
+Two images side by side, same prompt "seven apples": one has four, one has eleven.
 
-> This is the same prompt, two seeds. Text-to-image models cannot reliably produce a
-> requested number of objects. For a product shot, a teaching slide, or synthetic
-> training data, that is not a cosmetic error — the asset is unusable.
+> Same prompt, two seeds. This is the failure everyone has seen: the model ignores the
+> number. What I want to show you is that we still do not know something basic about it —
+> whether this is a property of the prompt, or a property of the dice roll.
 
-**[0:25–0:55] Why it matters / what is known**
+**[0:25–0:55] What is known**
 
-> Prior work shows the failure is severe: at 1–15 objects, the best model reaches 43%
-> exact-count accuracy; beyond 10 objects almost everything is below 10%. Benchmarks
-> like GenEval are saturated at 2–4 objects, and GenEval 2 shows counting is still the
-> weakest skill even for Gemini 2.5 Flash Image — about 70%.
+> Prior work is clear on the size of the problem. At one to fifteen objects, the best
+> model reaches 43% exact-count accuracy. Beyond ten objects, almost every model is below
+> ten percent. Counting is still the weakest skill even for the strongest current models.
+> So the descriptive question — how often do models fail — has been answered at scale.
 
-**[0:55–1:25] The gap**
+**[0:55–1:30] The gap**
 
-> Existing fixes are white-box: attention clustering, layout planning, iterative agents.
-> They need model internals, a detector, and lots of compute. But a normal user has an
-> API or a laptop GPU and a simple question: *what should I do with my budget of images?*
-> Nobody has measured that. Also, everyone judges counts with a detector or a VLM, and
-> almost nobody checks how wrong those judges are exactly where counts fail.
+> But accuracy hides the mechanism. Suppose a prompt is 30% accurate. That number is
+> compatible with two completely different worlds. In world one, the model can never make
+> six apples — every seed gives five. In world two, it succeeds one time in three, and
+> you just need to retry. Those two worlds need opposite advice: restructure the scene,
+> or resample. Nobody has separated them, because counting benchmarks sample one image
+> per prompt.
 
-**[1:25–2:10] What we will do**
+**[1:30–2:15] What we will do**
 
-> We investigate two open models that fit an 8 GB GPU: SD1.5 and SDXL. We build a
-> controlled prompt set — 12 categories, counts 1 to 12, three phrasings, plain versus
-> cluttered scenes — and sample four seeds each, about 5,800 images.
+> We treat the prompt times seed distribution as the unit of analysis. For each prompt we
+> generate sixteen seeds. Three measurements.
 >
-> Three analyses.
-> One: the error distribution, p(k-hat given N) — is the model biased low, or just noisy?
-> Two: a judge audit — 720 human-labeled images, compare detector, VLM, and human, and
-> see whether model rankings change with the judge.
-> Three: an equal-budget intervention study — best-of-B resampling with realistic
-> selectors, prompt rewriting and grid hints, and decoding settings. We report accuracy
-> per generated image, not just the best case.
+> First, the response curve: does the average generated count actually move with the
+> number we ask for? We estimate the slope. If it is near zero, the model is not reading
+> the number at all.
+>
+> Second, variance decomposition: how much of the error is between prompts, and how much
+> is between seeds? That ratio is exactly what tells you whether retrying can work.
+>
+> Third, reachability: for each prompt, did any of the sixteen seeds succeed? Prompts that
+> never succeed are a different failure class.
+>
+> We also change only the numeral phrasing, and add a grid instruction, to see whether the
+> slope itself can be moved.
 
-**[2:10–2:40] Expected results**
+**[2:15–2:40] Expected results**
 
-> We expect undercount bias that grows with N, judges that overestimate accuracy in
-> cluttered scenes, resampling that helps up to about four images and then saturates, and
-> layout prompts that only help above six objects. The output is a guideline table: for
-> each count, the cheapest strategy that reaches a target accuracy.
+> We expect a slope well below one, saturation around four to six objects, and a
+> substantial fraction of prompts that never succeed in sixteen tries. From that we get a
+> decision rule with real numbers: expected images per success, and the point where
+> resampling should be abandoned for restructuring.
 
 **[2:40–2:55] Feasibility / close**
 
-> We already have the generation pipeline running and a pilot on 150 images. The full
-> study is about six GPU-hours of generation and 720 human labels. Everything will be
-> released: prompts, images, labels, code.
+> About 3,500 images, three GPU-hours on one laptop GPU, and 400 human labels to calibrate
+> the counter. The generation and analysis pipeline already runs end to end. We will
+> release prompts, images, labels, and code.
 
 ---
 
 ## Anticipated questions
 
-- **Isn't this already done by NumBench?** NumBench is high-count, detector-centric, and
-  studies layout guidance. We target low counts, human-verified labels, judge error, and
-  budgeted strategies — the practitioner's decision, not a new benchmark scale.
-- **Why only two models?** Consumer-GPU constraint; the point is the error structure and
-  the strategy comparison, which should transfer. One commercial model is optional.
-- **What if the detector is too wrong?** That is one of our findings. Humans are ground
-  truth; the detector is an instrument we calibrate.
-- **Is prompt engineering too weak a contribution?** The contribution is the measurement
-  and the decision rule, plus the negative results (what does *not* work).
+- **Isn't this just a smaller counting benchmark?** No: a benchmark reports accuracy per
+  prompt. We report the distribution over seeds, the prompt-vs-seed variance ratio, and
+  per-prompt reachability. Those require repeated sampling, which existing benchmarks do
+  not do.
+- **Why only two models?** Consumer-GPU constraint. The quantities are model-relative;
+  the method transfers.
+- **What if the slope is close to one?** Then the interesting result is reachability and
+  judge bias, and we report the negative result for that hypothesis.
+- **What if the detector is wrong?** The 400 human labels calibrate it; every headline
+  number is reported under both.
+- **How is this different from NumBench?** (only if asked) NumBench measures *how often*
+  models fail at 640k prompts, one score each. We measure *why the same prompt sometimes
+  succeeds*, and whether that failure is repairable by resampling.
