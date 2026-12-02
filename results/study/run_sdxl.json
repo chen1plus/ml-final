@@ -1,0 +1,13 @@
+{
+  "model": "sdxl",
+  "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+  "size": 768,
+  "steps": 24,
+  "scheduler": "default",
+  "guidance": 7.0,
+  "device": "cuda",
+  "arms": [
+    "main"
+  ],
+  "shard": "0/1"
+}

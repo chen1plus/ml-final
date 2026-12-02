@@ -40,9 +40,13 @@ REACH_UPPER_BOUND = 0.19  # rule of three, 0/16 successes -> 95% upper bound ~ 1
 
 def load(run: Path, conf: float) -> pd.DataFrame:
     """Manifest + detector counts, joined on the image path."""
-    manifests = sorted(run.glob("manifest_*.jsonl"))
+    from countprobe.generate import MODELS
+
+    # Only the per-model generators' manifests, so helper manifests written into the same
+    # run directory (a subset of prompts, the labelled subset) cannot duplicate images.
+    manifests = [run / f"manifest_{m}.jsonl" for m in MODELS if (run / f"manifest_{m}.jsonl").exists()]
     if not manifests:
-        raise SystemExit(f"no manifest_*.jsonl under {run}")
+        raise SystemExit(f"no manifest_<model>.jsonl under {run}")
     frames = []
     for path in manifests:
         frames.append(pd.read_json(path, lines=True))
@@ -58,6 +62,9 @@ def load(run: Path, conf: float) -> pd.DataFrame:
     judge["pred"] = judge["pred"].apply(lambda d: int(d[key]))
 
     df = man.merge(judge[["image", "pred"]], on="image", how="inner", validate="one_to_one")
+    # The same prompt id exists once per model; qualify it so prompt-level groupings and
+    # counts never merge SD1.5's 16 seeds with SDXL's 8.
+    df["prompt_id"] = df["prompt_id"].astype(str) + "@" + df["model"].astype(str)
     df["exact"] = df["pred"] == df["n"]
     df["err"] = df["pred"] - df["n"]
     return df
@@ -356,10 +363,19 @@ def main() -> None:
         "conf": args.conf,
         "arm": MAIN_FILTER,
         "images": int(len(df)),
-        "prompts": int(df["prompt_id"].nunique()),
-        "seeds_per_prompt": int(df.groupby("prompt_id").size().median()),
+        "images_by_model": {m: int(len(g)) for m, g in df.groupby("model")},
+        "prompts_by_model": {m: int(g["prompt_id"].nunique()) for m, g in df.groupby("model")},
+        "seeds_per_prompt_by_model": {
+            m: int(g.groupby("prompt_id").size().median()) for m, g in df.groupby("model")
+        },
         "slopes": slopes,
         "icc": {m: icc_oneway(g) for m, g in df.groupby("model")},
+        "icc_by_n_range": {
+            m: [float(min(v)), float(max(v))]
+            for m, v in (
+                (m, [icc_oneway(gg) for _, gg in g.groupby("n")]) for m, g in df.groupby("model")
+            )
+        },
         "stable_wrong_mode": {m: stable_wrong_mode(g) for m, g in df.groupby("model")},
         "reachable_overall": {m: float(g.groupby("prompt_id")["exact"].max().mean())
                               for m, g in df.groupby("model")},

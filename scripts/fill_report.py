@@ -64,8 +64,15 @@ def audit_block(run: Path) -> dict:
     )
     ov = d["overall"]
     sens = d["sensitivity"]
+    lo = by_n.iloc[0]
+    hi = by_n.iloc[-1]
     return {
         "AUDIT_TABLE": md_table(tbl),
+        "N2_BIAS": f"{lo['bias']:+.2f}",
+        "N2_AGREE": f"{lo['agree_exact']:.2f}",
+        "N10_BIAS": f"{hi['bias']:+.2f}",
+        "N10_MAE": f"{hi['mae']:.2f}",
+        "N10_AGREE": f"{hi['agree_exact']:.2f}",
         "PAIRED_DIFF": f(ov["paired_diff"]),
         "PAIRED_DIFF_CI": f"[{f(ov['paired_diff_lo'])}, {f(ov['paired_diff_hi'])}]",
         "SLOPE_JUDGE": f(sens["slope_judge"]["slope"], 4),
@@ -158,10 +165,14 @@ def abstract_block(run: Path) -> str:
     if icc_path.exists():
         icc = pd.read_csv(icc_path)
         if len(icc):
-            icc_note = (
-                f" within-count ICC runs from {icc['icc'].min():.2f} to {icc['icc'].max():.2f}, "
-                "so the error is mostly seed-level at small counts and partly structural at N = 6-8"
-            )
+            parts = []
+            for model, g in icc.groupby("model"):
+                parts.append(f"{model} {g['icc'].min():.2f} to {g['icc'].max():.2f}")
+            icc_note = (" within-count ICC is " + "; ".join(parts)
+                        + ", so SD1.5's error turns partly structural at N = 6-8 while SDXL's "
+                          "stays seed-level")
+    unreach = rel.get("unreachable_share_by_n", {})
+    worst = max((max(cells.values()) for cells in unreach.values()), default=float("nan"))
     bits = []
     for model in sorted(slopes):
         bits.append(
@@ -171,10 +182,10 @@ def abstract_block(run: Path) -> str:
     return (
         "**Headline numbers.** " + "; ".join(bits) + "."
         + icc_note
-        + ". The number is read far better than the proposal assumed: the slope is close to 1, "
-        "so the accuracy failure is dispersion rather than a missing number, and a fifth of "
-        "prompts at N >= 8 never succeed in sixteen seeds. The detector drifts with the count "
-        "but does not explain the accuracy trend."
+        + ". The number is read far better than the proposal assumed: SD1.5's slope is close to "
+        "1 and SDXL's exceeds it, so the accuracy failure is dispersion rather than a missing "
+        f"number, and up to {worst:.0%} of prompts at some requested count never succeed at all. "
+        "The detector drifts with the count but does not explain the accuracy trend."
     )
 
 

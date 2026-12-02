@@ -182,10 +182,14 @@ def slide_response(prs, run: Path, rel: dict) -> None:
             "Slope of E[count] on N\n\n" + "\n".join(lines)
             + "\n\nIdeal is 1.00: asking for two more should buy two more objects.", size=15)
     textbox(slide, Inches(0.8), Inches(4.4), Inches(4.6), Inches(2.2),
-            f"prompts: {rel.get('prompts', 0)} · images: {rel.get('images', 0)} · "
-            f"seeds/prompt: {rel.get('seeds_per_prompt', 0)}\n"
-            f"stable wrong mode (a single wrong count ≥ 50% of seeds): "
-            f"{rel.get('stable_wrong_mode', {}).get('sd15', float('nan')):.2f} of prompts (SD1.5)",
+            "\n".join(
+                f"{m}: {n} prompts, {rel.get('seeds_per_prompt_by_model', {}).get(m, '?')} seeds"
+                for m, n in rel.get("prompts_by_model", {}).items()
+            )
+            + "\n"
+            + f"stable wrong mode: {rel.get('stable_wrong_mode', {}).get('sd15', float('nan')):.2f} "
+              "of SD1.5 prompts, "
+              f"{rel.get('stable_wrong_mode', {}).get('sdxl', float('nan')):.2f} of SDXL prompts",
             size=13)
     figure(slide, run / "reliability" / "response_curve.png", Inches(5.9), Inches(1.7), 4.9, 6.6)
     footer(slide, "Cluster bootstrap over prompts, 2,000 resamples.")
@@ -193,13 +197,18 @@ def slide_response(prs, run: Path, rel: dict) -> None:
 
 def slide_icc(prs, run: Path, rel: dict) -> None:
     slide = blank(prs)
-    heading(slide, "At N = 3-5 it is a dice roll; at N = 6-8 a third is structural", "RQ2")
+    heading(slide, "The dice roll dominates at small counts, the prompt at N = 6-8", "RQ2")
     icc = rel.get("icc", {})
-    lines = [f"{m}: ICC {v:.2f}" for m, v in icc.items()]
-    textbox(slide, Inches(0.8), Inches(1.8), Inches(4.4), Inches(3.6),
+    lines = [f"{m}: pooled ICC {v:.2f}" for m, v in icc.items()]
+    ranges = rel.get("icc_by_n_range", {})
+    if ranges:
+        lines += ["", "within a requested count:"]
+        lines += [f"  {m}: {lo:.2f} to {hi:.2f}" for m, (lo, hi) in ranges.items()]
+    textbox(slide, Inches(0.8), Inches(1.7), Inches(4.5), Inches(4.2),
             "Share of count variance that is between prompts\n\n" + "\n".join(lines)
-            + "\n\nHigh ICC means the same prompt keeps failing the same way; resampling "
-              "the same prompt cannot fix that.", size=15)
+            + "\n\nAt N = 3-5 the seed decides. At N = 6-8 a third of SD1.5's variance is "
+              "structural, so retrying the same prompt cannot fix those. SDXL stays "
+              "seed-driven throughout.", size=13)
     figure(slide, run / "reliability" / "icc_by_n.png", Inches(5.9), Inches(1.9), 4.4, 6.5)
     footer(slide, "One-way random-effects ICC(1), ANOVA variance components, per requested count.")
 
@@ -209,7 +218,9 @@ def slide_reach(prs, run: Path, rel: dict) -> None:
     heading(slide, "Resampling pays only where the prompt is reachable", "RQ3")
     reach = rel.get("reachable_overall", {})
     by_n = rel.get("unreachable_share_by_n", {})
-    lines = [f"{m}: {v:.2f} of prompts succeed at least once in 16 seeds" for m, v in reach.items()]
+    seeds = rel.get("seeds_per_prompt_by_model", {})
+    lines = [f"{m}: {v:.2f} of prompts succeed at least once in {seeds.get(m, '?')} seeds"
+             for m, v in reach.items()]
     detail = []
     for model, cells in by_n.items():
         for n, share in cells.items():
@@ -218,23 +229,28 @@ def slide_reach(prs, run: Path, rel: dict) -> None:
             "\n".join(lines) + "\n\nNever succeeded:\n" + "\n".join(detail[:10]), size=12)
     figure(slide, run / "reliability" / "reachability.png", Inches(4.4), Inches(1.75), 3.0, 3.6)
     figure(slide, run / "reliability" / "success_at_k.png", Inches(8.2), Inches(2.0), 3.2, 4.8)
-    footer(slide, "A 0/16 prompt is not proven impossible: the rule-of-three bound is 19%.")
+    footer(slide, "A prompt with no success is bounded, not proven impossible: 19% for 0/16, 31% for 0/8.")
 
 
 def slide_interventions(prs, run: Path, iv: dict) -> None:
     slide = blank(prs)
-    heading(slide, "Prompt wording and scene change the count, layout does not (TA-2)", "RQ4")
+    heading(slide, "Prompt wording and scene move the count, none of them buys accuracy (TA-2)", "RQ4")
     fam = iv.get("families", {})
     lines: list[str] = []
     for family in ("phrasing", "scene", "layout"):
         block = fam.get(family, {}).get("models", {}).get("sd15", {})
-        eff = block.get("effective_levels", [])
-        lines.append(f"{family}: effective levels → {', '.join(eff) if eff else 'none'}")
+        parts = []
+        for level, lb in block.get("levels", {}).items():
+            e = lb.get("exact_rate", {}).get("difference", float("nan"))
+            c = lb.get("mean_count", {}).get("difference", float("nan"))
+            parts.append(f"{level}: exact {e:+.2f}, count {c:+.2f}")
+        lines.append(f"{family}")
+        lines += [f"   {p}" for p in parts]
     textbox(slide, Inches(0.7), Inches(1.7), Inches(4.4), Inches(4.6),
             "Paired against numeral + plain + no layout, same category and N\n\n"
             + "\n".join(lines)
-            + "\n\nA level counts as effective only when the exact-rate and mean-count "
-              "confidence intervals both exclude zero.", size=14)
+            + "\n\nNo level raises the exact rate. The effects that do exist move the mean: "
+              "\"exactly N\" adds objects, clutter removes them.", size=11)
     figure(slide, run / "interventions" / "interventions_exact_rate.png", Inches(5.2), Inches(1.8), 3.4, 3.9)
     figure(slide, run / "interventions" / "scene_effect.png", Inches(9.2), Inches(1.8), 3.4, 3.6)
     footer(slide, "5 templates × 3 scenes × 2 layout conditions, 8 seeds per cell.")
@@ -287,13 +303,14 @@ def slide_takeaway(prs, run: Path, rel: dict, audit: dict) -> None:
     textbox(slide, Inches(0.9), Inches(1.8), Inches(11.3), Inches(4.4),
             f"· The number is read, close to one-to-one: slope {slope.get('slope', float('nan')):.2f} "
             f"[{slope.get('lo', float('nan')):.2f}, {slope.get('hi', float('nan')):.2f}].\n"
-            f"· The error is mostly structural: ICC {icc:.2f}.\n"
+            "· The error is seed-level at small counts and a third structural at N = 6-8 "
+            "(SD1.5); SDXL is seed-driven throughout.\n"
             f"· {reach:.2f} of prompts succeed at least once in 16 seeds; resampling only helps "
             "for those, and the decision rule says when to stop.\n"
-            "· Prompt-side wording and scene complexity move the count; a spatial layout hint "
-            "does not.\n"
-            "· Speed hints matter more than they look: we can now say what a wrong count costs "
-            "and which fix is cheapest.", size=18)
+            "· Prompt wording and scene complexity move the mean count, but none of them raises "
+            "the exact rate, and the row hint costs accuracy at N = 8.\n"
+            "· The practical payoff is a price list: what a wrong count costs in images, and "
+            "which fix is cheapest at which count.", size=18)
     footer(slide, "Code, prompts, manifests, detector counts, labels and figures: this repository.")
 
 

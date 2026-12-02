@@ -37,6 +37,26 @@ table, cluttered table, category-specific realistic location) are the direct res
 the mid-course TA comment; so is the 400-image hand-counted calibration of the YOLO
 counter, stratified by requested count.
 
+## What came out
+
+- **The model reads the number.** Response slope 0.89 [0.70, 1.10] on SD1.5 and 1.28
+  [1.06, 1.53] on SDXL. H1 ("the model ignores the number") is rejected; SDXL overshoots.
+- **The failure is dispersion.** At N = 10 the mean image is within 1.3 objects of the
+  request on SD1.5 while only 9% of images are exactly right. Accuracy falls 0.61 -> 0.09
+  (SD1.5) and 0.74 -> 0.12 (SDXL) with N, but the model is not missing the number.
+- **Dice roll at small counts, structure at N = 6-8.** Within a requested count the ICC is
+  0.03-0.33 on SD1.5 (near zero on SDXL); 20% of SD1.5 prompts and 40% of SDXL prompts
+  never succeed at N = 6 or N = 10, so retrying those is wasted.
+- **Resampling has a price list.** 1.6 images per correct image at N = 2, 11.4 at N = 10.
+  No prompt-side remedy beats retrying; "exactly N" adds ~1.8 objects at N = 8 without
+  improving accuracy, clutter removes ~2.6, and casual phrasing or a row hint make
+  exactness worse.
+- **The detector drifts but does not drive the trend (TA-1).** On 400 hand counts,
+  YOLO's bias grows from -0.14 objects at N = 2 to -2.72 at N = 10, yet the accuracy
+  N-slope is the same under hand counting (-0.063 vs -0.061, difference CI includes 0).
+  The *response curve* is the conclusion the detector distorts: hand counts keep rising
+  past N = 8 where YOLO saturates.
+
 ## What was measured
 
 - **RQ1 response curve:** slope of E[count] on N, cluster bootstrap over prompts.

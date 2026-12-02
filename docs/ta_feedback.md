@@ -5,9 +5,14 @@
 from the grading sheet, column header "TA". The comments are reproduced verbatim below,
 including the TA's own wording and punctuation.
 
-**Status of results:** no study numbers exist yet. Everything that depends on the
-experiments is marked "pending"; the sections below describe what will be reported and
-where it comes from.
+**Status of results (updated 2026-12-03):** the study has been run and the numbers are in
+`docs/final_report.md`. Both comments are answered there: TA-1 in section 3 (400 hand
+labels, stratified by requested count, plus the sensitivity re-analysis) and TA-2 in
+section 5 (five templates, three scenes, and a layout hint, paired against the reference
+cell). The audit found that the detector's bias grows from -0.14 objects at N = 2 to -2.72
+at N = 10 while the accuracy trend is identical under hand counting; the intervention arms
+found that prompt wording and scene move the mean count but none of them raises the exact
+rate. The sections below describe the design that produced those numbers.
 
 ---
 
@@ -282,18 +287,20 @@ robust rather than only whether the headline number is.
 
 ---
 
-## What is pending
+## What was delivered
 
-| Item | Status | What will be reported |
+| Item | Status | Where it landed |
 |---|---|---|
-| Stratified 400-image sample and labeling sheet | code ready, not run | `sample.csv` and the offline HTML sheet |
-| 400 hand labels | pending | per-count agreement, signed bias, MAE, κ, error-type mix |
-| Detector sensitivity re-analysis | pending | slope, ICC, reachability under detector and bias-corrected detector; labeled-subset human rates |
-| `phrasing` arm generation | pending | response curves and paired contrasts per phrasing |
-| `scene` arm generation | pending | response curves and paired contrasts per scene level |
-| Paired-contrast step for RQ4 | not yet written | intercept and slope contrasts against the numeral/plain reference |
-| `layout` arm generation | pending | layout contrast, reported alongside phrasing as the spatial remedy |
-| Figures and report sections | pending | the figure and table groups listed in the mapping table |
+| Stratified 400-image sample and labeling sheet | done | `results/labels/sample.csv`, `scripts/make_label_sample.py`, `scripts/make_label_sheets.py`, `countprobe/label_tool.py` |
+| 400 hand labels, 200 per model, 28-29 per requested count | done | `results/labels/labels.csv`; agreement, bias, MAE and kappa per count in `results/study/audit/audit.json` |
+| Detector sensitivity re-analysis | done | `results/study/audit/audit.json` (sensitivity verdict) and section 3 of the report; the accuracy trend survives, the response slope does not |
+| `phrasing` arm (4 extra templates) | done | 640 images; paired contrasts in `results/study/interventions/interventions.json` and section 5.1 |
+| `scene` arm (2 extra levels) | done | 320 images; same files |
+| `layout` arm | done | 160 images; same files |
+| Paired-contrast step for RQ4 | done | `countprobe/analyze_interventions.py` (bootstrap over prompts, paired on category x N) |
+| Figures and report sections | done | `docs/figures/`, `docs/final_report.md`, `assets/final_talk.pptx` |
 
-No number in this document is a result. Where a figure or a statistic is named, it is
-named as the thing that will be produced.
+The honest caveats from section (c) above still hold: five templates and three scenes are
+not the space of real prompts, each category has one realistic location sentence, the
+intervention cells run at k = 8, and all of it is measured on two open models that fit on
+one 8 GB laptop GPU.

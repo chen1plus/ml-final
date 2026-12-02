@@ -20,7 +20,16 @@ three prompt-side interventions (phrasing template, scene complexity, spatial la
 calibrate the automatic counter against hand counts stratified by requested count, which
 was the mid-course TA's main concern.
 
-{{ABSTRACT_RESULTS}}
+**Headline numbers.** SD1.5 reads the number almost one-to-one (response slope 0.89,
+95% CI 0.70-1.10); SDXL overshoots it (1.28, CI 1.06-1.53). Exact-count accuracy falls
+from 0.61 to 0.09 on SD1.5 and from 0.74 to 0.12 on SDXL as the request grows from 2 to
+10, while the mean image is within 1.3 objects of the request: the failure is dispersion,
+not a missing number. Within a count, 0.03-0.33 of the count variance is between prompts
+on SD1.5 (near zero on SDXL), rising at N = 6-8, where 20% of SD1.5 prompts and 40% of
+SDXL prompts never succeed in the sampled seeds. The detector does drift with the count
+(bias -0.14 objects at N = 2 to -2.72 at N = 10), but the accuracy trend is the same
+under hand counting, so the drift does not explain it; the response curve at high N is the
+one conclusion the detector does distort.
 
 ---
 
@@ -142,38 +151,53 @@ in section 7 and `docs/deviations.md` D2.
 
 ### 3.2 The detector drifts with the count, badly at the top
 
-{{AUDIT_TABLE}}
+| N | images | agreement | YOLO exact | human exact | bias | MAE | κ | weighted κ |
+|---|---|---|---|---|---|---|---|---|
+| 2 | 56 | 0.77 | 0.75 | 0.71 | -0.14 | 0.32 | 0.45 | 0.62 |
+| 3 | 56 | 0.75 | 0.27 | 0.23 | -0.07 | 0.32 | 0.62 | 0.94 |
+| 4 | 56 | 0.59 | 0.39 | 0.43 | -0.16 | 0.66 | 0.56 | 0.94 |
+| 5 | 58 | 0.62 | 0.36 | 0.29 | -0.52 | 1.00 | 0.77 | 0.39 |
+| 6 | 58 | 0.36 | 0.17 | 0.28 | -1.00 | 1.48 | 0.32 | 0.74 |
+| 8 | 58 | 0.24 | 0.16 | 0.07 | -0.72 | 2.55 | -0.11 | 0.66 |
+| 10 | 58 | 0.21 | 0.12 | 0.09 | -2.72 | 3.55 | 0.26 | 0.66 |
 
-The pattern is monotone. At N = 2 the detector's signed error averages -0.04 objects and
-71% of images are counted exactly right; at N = 10 the error averages -2.93 objects, the
-mean absolute error is 3.8 objects, and only 17% of images are counted exactly. This is
-the failure mode the TA predicted: as the request grows the instances overlap, get cut by
-the frame, or are malformed, and the detector merges or drops them.
+
+The drift is monotone apart from one reversal between N = 6 and N = 8. At N = 2 the
+detector's signed error averages -0.14 objects and 0.77 of images are counted
+exactly right; at N = 10 the error averages -2.72 objects, the mean absolute error is
+3.55 objects, and only 0.21 of images are counted exactly. This is the
+failure mode the TA predicted: as the request grows the instances overlap, get cut by the
+frame, or are malformed, and the detector merges or drops them.
 
 ### 3.3 What that does and does not change
 
 **The accuracy conclusion survives.** Measuring exact-count accuracy with the detector and
 with the human reference gives the same trend. Per requested count the paired difference
 (judge minus human) is small and its bootstrap interval includes zero at every stratum;
-the overall difference is {{PAIRED_DIFF}} with a 95% interval of {{PAIRED_DIFF_CI}}.
-Fitting rate on N gives a slope of {{SLOPE_JUDGE}} per requested count for the detector
-against {{SLOPE_HUMAN}} for the human reference, a difference of {{SLOPE_DIFF}} whose
+the overall difference is 0.02 with a 95% interval of [-0.02, 0.06].
+Fitting rate on N gives a slope of -0.0605 per requested count for the detector
+against -0.0633 for the human reference, a difference of [-0.0123, 0.0179] whose
 interval includes zero. The statement "exact accuracy falls as N grows" is not an artefact
 of the instrument.
 
 **The response curve does not survive.** Mean counted objects is a different matter. On
-the labelled subset the human mean at N = 10 is {{HUMAN_MEAN_10}} against the detector's
-{{JUDGE_MEAN_10}}, and the slope of the human mean on N over the labelled counts is
-{{HUMAN_SLOPE}} against {{JUDGE_SLOPE}} for the detector. The hand counts keep rising
+the labelled subset the human mean at N = 10 is 13.16 against the detector's
+10.43, and the slope of the human mean on N over the labelled counts is
+1.37 against 1.08 for the detector. The hand counts keep rising
 above the identity line where the detector flattens, so the response slope reported in
 section 4.1 is a lower bound at N >= 8, not a measurement. This is exactly the risk TA-1
 described, and here it changes a conclusion: a study that trusted YOLO alone would report
 that the model saturates around eight objects, while the hand counts say it does not
 saturate, it overshoots.
 
-**Agreement and κ.** Detector counts equal the hand count on {{AGREE}} of images (95% CI
-{{AGREE_CI}}). Cohen's κ on "is this image exact" is {{KAPPA}} (95% CI {{KAPPA_CI}}) and
-the quadratic-weighted κ on the counts is {{WKAPPA}}. Both κ's are reported for
+**The bias is not model-specific.** Splitting the 400 labels by model gives almost the
+same detector behaviour: exact agreement 0.50 on SD1.5 against 0.51 on SDXL, mean signed
+bias -0.84 against -0.71 objects. The detector is not simply worse on the noisier model,
+so the drift with N is a property of the count, not of one generator's image style.
+
+**Agreement and κ.** Detector counts equal the hand count on 0.50 of images (95% CI
+[0.46, 0.55]). Cohen's κ on "is this image exact" is 0.57 (95% CI [0.48, 0.65]) and
+the quadratic-weighted κ on the counts is 0.79. Both κ's are reported for
 completeness but should not be read as calibration at high N: when almost no image is
 exactly right, "both raters agree it is wrong" carries little information, which is why
 per-count κ turns degenerate at N = 8 and 10 and why the paired difference and the slope
@@ -262,7 +286,25 @@ The cost of a correct image by retrying the same prompt is 1.6 images at N = 2, 
 N = 5 and 11.4 at N = 10. At N ≥ 8 a third of the retries are spent on prompts that will
 not succeed at all, which is what the decision rule in section 6 uses.
 
-{{SDXL_SENTENCE}}
+### 4.1b SDXL repeats the pattern and overshoots
+
+SDXL on the same prompt grid (k = 8) gives a steeper response: **1.28 counted objects per
+requested object (95% CI 1.06-1.53)**, i.e. the interval excludes 1 and the model draws
+*more* than asked once the request grows. Its exact accuracy is better at low counts
+(0.74 at N = 2 against SD1.5's 0.61) and barely better at the top (0.12 against 0.09), and
+its reachability is worse: **0.83** of prompts succeed at least once in eight seeds, with
+40% of prompts never exact at N = 6 and at N = 10 (the 0/8 rule-of-three bound is 31%).
+
+| N | 2 | 3 | 4 | 5 | 6 | 8 | 10 |
+|---|---|---|---|---|---|---|---|
+| SDXL E[counted] | 2.24 | 3.10 | 4.54 | 5.49 | 7.05 | 9.49 | 12.42 |
+| SDXL exact rate | 0.74 | 0.48 | 0.36 | 0.20 | 0.16 | 0.14 | 0.12 |
+| SDXL never reachable | 0.00 | 0.10 | 0.00 | 0.10 | 0.40 | 0.20 | 0.40 |
+
+The mean at N = 10 is 12.4: SDXL does not fail to count, it fails to *stop* counting.
+That is the clearest single number for the "the model reads the number" claim, and it also
+explains why the two models differ in the variance decomposition (section 4.2): SD1.5's
+error is part prompt-driven, SDXL's is almost entirely seed-driven at these counts.
 
 
 
@@ -277,7 +319,30 @@ at the same category and requested count, with a prompt-level bootstrap. "Detect
 below means both the exact-rate and the mean-count intervals exclude zero, in either
 direction; it says the prompt *moves a number*, not that it moves it the right way.
 
-{{INTERVENTIONS_TABLE}}
+| family | level | N | exact Δ | count Δ | detectable |
+|---|---|---|---|---|---|
+| phrasing | word | pooled | +0.003 [-0.069, +0.072] | -0.07 [-0.66, +0.49] | no |
+| phrasing | word | 4 | -0.025 [-0.138, +0.081] | +0.38 [-0.39, +1.12] | no |
+| phrasing | word | 8 | +0.031 [-0.056, +0.113] | -0.51 [-1.35, +0.22] | no |
+| phrasing | explicit | pooled | -0.003 [-0.062, +0.059] | +1.40 [+0.49, +2.42] | no |
+| phrasing | explicit | 4 | -0.013 [-0.062, +0.037] | +1.02 [+0.42, +1.82] | no |
+| phrasing | explicit | 8 | +0.006 [-0.100, +0.113] | +1.77 [+0.02, +3.67] | no |
+| phrasing | collection | pooled | -0.028 [-0.069, +0.013] | -0.17 [-0.74, +0.35] | no |
+| phrasing | collection | 4 | -0.013 [-0.069, +0.050] | +0.02 [-0.51, +0.52] | no |
+| phrasing | collection | 8 | -0.044 [-0.094, +0.000] | -0.35 [-1.34, +0.51] | no |
+| phrasing | casual | pooled | -0.053 [-0.103, +0.000] | +0.82 [+0.07, +1.60] | no |
+| phrasing | casual | 4 | -0.100 [-0.169, -0.025] | +0.68 [-0.05, +1.46] | no |
+| phrasing | casual | 8 | -0.006 [-0.062, +0.056] | +0.95 [-0.38, +2.24] | no |
+| scene | cluttered | pooled | -0.003 [-0.075, +0.078] | -1.37 [-2.47, -0.43] | no |
+| scene | cluttered | 4 | +0.013 [-0.106, +0.138] | -0.09 [-0.70, +0.39] | no |
+| scene | cluttered | 8 | -0.019 [-0.094, +0.075] | -2.64 [-4.52, -1.14] | no |
+| scene | realistic | pooled | +0.009 [-0.075, +0.097] | -0.91 [-2.49, +0.41] | no |
+| scene | realistic | 4 | -0.013 [-0.131, +0.131] | +0.18 [-0.61, +1.05] | no |
+| scene | realistic | 8 | +0.031 [-0.075, +0.138] | -2.00 [-4.87, +0.44] | no |
+| layout | row | pooled | -0.053 [-0.113, +0.016] | +0.94 [-0.17, +2.00] | no |
+| layout | row | 4 | -0.025 [-0.125, +0.087] | +1.89 [+0.39, +3.63] | no |
+| layout | row | 8 | -0.081 [-0.150, -0.025] | -0.01 [-1.28, +1.05] | no |
+
 
 Four things are stable enough to report:
 
@@ -325,7 +390,22 @@ The rule we can defend with these data is deliberately conservative:
 > has never succeeded in sixteen tries, stop retrying: at N >= 8 that is a fifth of prompts,
 > and the expected return on more samples is bounded above by 19%.
 
-{{DECISION_TABLE}}
+| model | N | retry | rephrase | change scene | layout | cheapest | images/success | recommendation |
+|---|---|---|---|---|---|---|---|---|
+| sd15 | 2 | 0.61 | – | – | – | retry | 1.6 | keep retry: it has the highest success probability (0.61 per image) |
+| sd15 | 3 | 0.38 | – | – | – | retry | 2.6 | keep retry: it has the highest success probability (0.38 per image) |
+| sd15 | 4 | 0.30 | 0.29 (collection) | 0.31 (cluttered) | 0.28 (row) | change scene (cluttered) | 3.2 | keep retry: change scene reaches 0.31 vs the reference's 0.30, below 2x the reference |
+| sd15 | 5 | 0.24 | – | – | – | retry | 4.1 | keep retry: it has the highest success probability (0.24 per image) |
+| sd15 | 6 | 0.16 | – | – | – | retry | 6.2 | keep retry: it has the highest success probability (0.16 per image) |
+| sd15 | 8 | 0.09 | 0.12 (word) | 0.12 (realistic) | 0.01 (row) | rephrase (word) | 8.0 | keep retry: rephrase reaches 0.12 vs the reference's 0.09, below 2x the reference |
+| sd15 | 10 | 0.09 | – | – | – | retry | 11.4 | keep retry: it has the highest success probability (0.09 per image) |
+| sdxl | 2 | 0.74 | – | – | – | retry | 1.4 | keep retry: it has the highest success probability (0.74 per image) |
+| sdxl | 3 | 0.47 | – | – | – | retry | 2.1 | keep retry: it has the highest success probability (0.47 per image) |
+| sdxl | 4 | 0.36 | – | – | – | retry | 2.8 | keep retry: it has the highest success probability (0.36 per image) |
+| sdxl | 5 | 0.20 | – | – | – | retry | 5.0 | keep retry: it has the highest success probability (0.20 per image) |
+| sdxl | 6 | 0.16 | – | – | – | retry | 6.2 | keep retry: it has the highest success probability (0.16 per image) |
+| sdxl | 8 | 0.14 | – | – | – | retry | 7.3 | keep retry: it has the highest success probability (0.14 per image) |
+| sdxl | 10 | 0.12 | – | – | – | retry | 8.0 | keep retry: it has the highest success probability (0.12 per image) |
 
 Two numbers make the rule operational. First, the price of a correct image by retrying:
 1.6 images at N = 2, 3.3 at N = 4, 6.2 at N = 6, 8.0 at N = 8, 11.4 at N = 10. Second, the
