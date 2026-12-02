@@ -72,16 +72,17 @@ def heading(slide, title: str, kicker: str | None = None) -> None:
     line.line.width = Pt(1)
 
 
-def figure(slide, path: Path, left, top, height_in: float) -> None:
+def figure(slide, path: Path, left, top, height_in: float, max_width_in: float = 99.0) -> None:
+    """Place a figure fitted inside (max_width_in, height_in), keeping its aspect ratio."""
     if not path.exists():
-        textbox(slide, left, top, Inches(6), Inches(1), f"[missing figure {path.name}]",
+        textbox(slide, left, top, Inches(min(max_width_in, 3.5)), Inches(1), f"[missing figure {path.name}]",
                 size=12, color=MUTED)
         return
     from PIL import Image
 
     with Image.open(path) as im:
         w, h = im.size
-    height = Inches(height_in)
+    height = min(Inches(height_in), Inches(max_width_in * h / w))
     width = Emu(int(height * w / h))
     slide.shapes.add_picture(str(path), left, top, width=width, height=height)
 
@@ -154,7 +155,7 @@ def slide_design(prs, run: Path) -> None:
 
 def slide_audit(prs, run: Path, audit: dict) -> None:
     slide = blank(prs)
-    heading(slide, "The counter is a instrument, so we calibrated it by count (TA-1)", "measurement")
+    heading(slide, "The counter is an instrument, so we calibrated it by count (TA-1)", "measurement")
     ov = audit.get("overall", {})
     textbox(slide, Inches(0.8), Inches(1.65), Inches(5.4), Inches(3.0),
             f"400 hand counts, stratified by N\n"
@@ -166,13 +167,13 @@ def slide_audit(prs, run: Path, audit: dict) -> None:
     textbox(slide, Inches(0.8), Inches(4.5), Inches(5.4), Inches(2.2),
             "Does the N-trend survive a different instrument?\n"
             + sens.get("verdict", sens.get("headline_claim", "see audit.json"))[:260], size=13)
-    figure(slide, run / "audit" / "judge_vs_human_by_n.png", Inches(6.4), Inches(1.6), 4.6)
+    figure(slide, run / "audit" / "judge_vs_human_by_n.png", Inches(6.3), Inches(1.75), 4.4, 6.4)
     footer(slide, "countprobe/audit.py · labels counted blind to the requested count")
 
 
 def slide_response(prs, run: Path, rel: dict) -> None:
     slide = blank(prs)
-    heading(slide, "The count moves with N, but at less than half the rate it should", "RQ1")
+    heading(slide, "The number is read: the slope is 0.89, not zero", "RQ1")
     slopes = rel.get("slopes", {})
     lines = []
     for model, s in slopes.items():
@@ -186,20 +187,20 @@ def slide_response(prs, run: Path, rel: dict) -> None:
             f"stable wrong mode (a single wrong count ≥ 50% of seeds): "
             f"{rel.get('stable_wrong_mode', {}).get('sd15', float('nan')):.2f} of prompts (SD1.5)",
             size=13)
-    figure(slide, run / "reliability" / "response_curve.png", Inches(5.6), Inches(1.55), 5.1)
+    figure(slide, run / "reliability" / "response_curve.png", Inches(5.9), Inches(1.7), 4.9, 6.6)
     footer(slide, "Cluster bootstrap over prompts, 2,000 resamples.")
 
 
 def slide_icc(prs, run: Path, rel: dict) -> None:
     slide = blank(prs)
-    heading(slide, "Most of the error is structural, not a dice roll", "RQ2")
+    heading(slide, "At N = 3-5 it is a dice roll; at N = 6-8 a third is structural", "RQ2")
     icc = rel.get("icc", {})
     lines = [f"{m}: ICC {v:.2f}" for m, v in icc.items()]
     textbox(slide, Inches(0.8), Inches(1.8), Inches(4.4), Inches(3.6),
             "Share of count variance that is between prompts\n\n" + "\n".join(lines)
             + "\n\nHigh ICC means the same prompt keeps failing the same way; resampling "
               "the same prompt cannot fix that.", size=15)
-    figure(slide, run / "reliability" / "icc_by_n.png", Inches(5.4), Inches(1.7), 4.7)
+    figure(slide, run / "reliability" / "icc_by_n.png", Inches(5.9), Inches(1.9), 4.4, 6.5)
     footer(slide, "One-way random-effects ICC(1), ANOVA variance components, per requested count.")
 
 
@@ -215,8 +216,8 @@ def slide_reach(prs, run: Path, rel: dict) -> None:
             detail.append(f"{model} N={n}: {share:.2f} never succeed")
     textbox(slide, Inches(0.7), Inches(1.7), Inches(4.0), Inches(4.4),
             "\n".join(lines) + "\n\nNever succeeded:\n" + "\n".join(detail[:10]), size=12)
-    figure(slide, run / "reliability" / "reachability.png", Inches(4.7), Inches(1.6), 3.6)
-    figure(slide, run / "reliability" / "success_at_k.png", Inches(8.9), Inches(1.6), 3.6)
+    figure(slide, run / "reliability" / "reachability.png", Inches(4.4), Inches(1.75), 3.0, 3.6)
+    figure(slide, run / "reliability" / "success_at_k.png", Inches(8.2), Inches(2.0), 3.2, 4.8)
     footer(slide, "A 0/16 prompt is not proven impossible: the rule-of-three bound is 19%.")
 
 
@@ -234,8 +235,8 @@ def slide_interventions(prs, run: Path, iv: dict) -> None:
             + "\n".join(lines)
             + "\n\nA level counts as effective only when the exact-rate and mean-count "
               "confidence intervals both exclude zero.", size=14)
-    figure(slide, run / "interventions" / "interventions_exact_rate.png", Inches(5.3), Inches(1.6), 3.7)
-    figure(slide, run / "interventions" / "scene_effect.png", Inches(9.2), Inches(1.6), 3.7)
+    figure(slide, run / "interventions" / "interventions_exact_rate.png", Inches(5.2), Inches(1.8), 3.4, 3.9)
+    figure(slide, run / "interventions" / "scene_effect.png", Inches(9.2), Inches(1.8), 3.4, 3.6)
     footer(slide, "5 templates × 3 scenes × 2 layout conditions, 8 seeds per cell.")
 
 
@@ -257,7 +258,7 @@ def slide_decision(prs, run: Path) -> None:
     textbox(slide, Inches(0.8), Inches(5.2), Inches(6.4), Inches(1.5),
             "Recommendation rule: change the prompt only when a remedy is at least twice as "
             "likely to be exact as retrying the same prompt; otherwise retry, it is free.", size=13)
-    figure(slide, run / "interventions" / "cost_of_remedies.png", Inches(7.4), Inches(1.6), 4.5)
+    figure(slide, run / "interventions" / "cost_of_remedies.png", Inches(7.3), Inches(1.8), 4.2, 5.5)
     footer(slide, "Images per success = 1 / success probability; '>k' means no seed at that budget was exact.")
 
 
@@ -284,7 +285,7 @@ def slide_takeaway(prs, run: Path, rel: dict, audit: dict) -> None:
     icc = rel.get("icc", {}).get("sd15", float("nan"))
     reach = rel.get("reachable_overall", {}).get("sd15", float("nan"))
     textbox(slide, Inches(0.9), Inches(1.8), Inches(11.3), Inches(4.4),
-            f"· The number is read, weakly: slope {slope.get('slope', float('nan')):.2f} "
+            f"· The number is read, close to one-to-one: slope {slope.get('slope', float('nan')):.2f} "
             f"[{slope.get('lo', float('nan')):.2f}, {slope.get('hi', float('nan')):.2f}].\n"
             f"· The error is mostly structural: ICC {icc:.2f}.\n"
             f"· {reach:.2f} of prompts succeed at least once in 16 seeds; resampling only helps "

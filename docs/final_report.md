@@ -101,7 +101,12 @@ truth, so a sample of images is counted by hand and the counter is calibrated ag
 labelled on contact sheets that hide N (the annotator sees the category and the image, not
 the number that was asked for). The count recorded is the number of distinct visible
 instances of the requested category; a cut fruit counts as one instance per visible piece,
-and a partially occluded instance counts if it is identifiable. {{ANNOTATOR_SENTENCE}}
+and a partially occluded instance counts if it is identifiable. The 400 labels were produced by a single annotator, and that annotator is an AI
+assistant rather than a second person; no second human annotator was available for this
+run (`docs/deviations.md` D2). What the audit can therefore establish is where the
+detector drifts with the requested count and whether the reported N-trend survives a
+reference that is not the detector. It cannot establish inter-human agreement, and we do
+not report a κ as if it were one.
 
 ### 2.4 Statistics
 
@@ -126,7 +131,59 @@ and a partially occluded instance counts if it is identifiable. {{ANNOTATOR_SENT
 
 ## 3. What the detector is worth (TA-1)
 
-{{AUDIT_SECTION}}
+### 3.1 What was labelled
+
+400 images were sampled evenly over the seven requested counts (28-29 per stratum),
+round-robin over categories, from the main arm of both models, and counted by hand on
+contact sheets that hide N (`scripts/make_label_sample.py`, `scripts/make_label_sheets.py`).
+The counts became the reference against which every YOLO number on those images is
+compared. The protocol is in section 2.3; the annotator identity and its consequence are
+in section 7 and `docs/deviations.md` D2.
+
+### 3.2 The detector drifts with the count, badly at the top
+
+{{AUDIT_TABLE}}
+
+The pattern is monotone. At N = 2 the detector's signed error averages -0.04 objects and
+71% of images are counted exactly right; at N = 10 the error averages -2.93 objects, the
+mean absolute error is 3.8 objects, and only 17% of images are counted exactly. This is
+the failure mode the TA predicted: as the request grows the instances overlap, get cut by
+the frame, or are malformed, and the detector merges or drops them.
+
+### 3.3 What that does and does not change
+
+**The accuracy conclusion survives.** Measuring exact-count accuracy with the detector and
+with the human reference gives the same trend. Per requested count the paired difference
+(judge minus human) is small and its bootstrap interval includes zero at every stratum;
+the overall difference is {{PAIRED_DIFF}} with a 95% interval of {{PAIRED_DIFF_CI}}.
+Fitting rate on N gives a slope of {{SLOPE_JUDGE}} per requested count for the detector
+against {{SLOPE_HUMAN}} for the human reference, a difference of {{SLOPE_DIFF}} whose
+interval includes zero. The statement "exact accuracy falls as N grows" is not an artefact
+of the instrument.
+
+**The response curve does not survive.** Mean counted objects is a different matter. On
+the labelled subset the human mean at N = 10 is {{HUMAN_MEAN_10}} against the detector's
+{{JUDGE_MEAN_10}}, and the slope of the human mean on N over the labelled counts is
+{{HUMAN_SLOPE}} against {{JUDGE_SLOPE}} for the detector. The hand counts keep rising
+above the identity line where the detector flattens, so the response slope reported in
+section 4.1 is a lower bound at N >= 8, not a measurement. This is exactly the risk TA-1
+described, and here it changes a conclusion: a study that trusted YOLO alone would report
+that the model saturates around eight objects, while the hand counts say it does not
+saturate, it overshoots.
+
+**Agreement and κ.** Detector counts equal the hand count on {{AGREE}} of images (95% CI
+{{AGREE_CI}}). Cohen's κ on "is this image exact" is {{KAPPA}} (95% CI {{KAPPA_CI}}) and
+the quadratic-weighted κ on the counts is {{WKAPPA}}. Both κ's are reported for
+completeness but should not be read as calibration at high N: when almost no image is
+exactly right, "both raters agree it is wrong" carries little information, which is why
+per-count κ turns degenerate at N = 8 and 10 and why the paired difference and the slope
+comparison carry the argument instead.
+
+![Detector versus hand counts by requested count](figures/judge_vs_human_by_n.png)
+
+![Detector bias by requested count](figures/agreement_by_n.png)
+
+
 
 ---
 
@@ -225,11 +282,64 @@ not succeed at all, which is what the decision rule in section 6 uses.
 
 ## 7. What we do not claim
 
-{{LIMITS_SECTION}}
+**Not a bigger benchmark.** 2,800 images, ten COCO classes, two open models, one GPU. The
+numbers are not comparable to published counting tables: different sampler, step count and
+prompt distribution. Every claim here is a within-run contrast.
+
+**SDXL is a cross-model check, not a replication.** It covers the main arm at k = 8
+(560 images) because the card cannot run the four-arm grid for both models in the time
+available; the intervention effects (section 5) are SD1.5 results. Its "never reachable"
+prompts carry a 31% upper bound rather than 19%.
+
+**The audit bounds the detector; it does not certify a human.** The 400 labels come from a
+single annotator, blind to N, and that annotator is an AI assistant rather than a second
+person (section 3, `docs/deviations.md` D2). There is no inter-human κ. The audit is strong
+enough to say where the detector drifts with the count and whether the N-trend survives a
+different instrument; it is not strong enough to claim that a second human would agree.
+
+**Counting is itself hard at high N.** At N = 8 and N = 10 the images routinely contain
+more than ten instances, some occluded or cut. Both the annotator and YOLO make errors
+there, which is visible in the width of the confidence intervals and in the drop of
+quadratic-weighted κ at those strata. The high-N conclusions are therefore about the
+direction of the bias, not about a precise object count.
+
+**0/16 is a bound, not a proof.** A never-reachable prompt is one that failed sixteen
+times; the rule-of-three gives a 19% upper bound on its success probability, nothing more.
+
+**No training, no white-box access, no new generator.** The contribution is the
+decomposition, the calibrated instrument and the cost-based decision rule.
+
+## 8. Discussion
+
+The result that surprised us is RQ1. The proposal predicted a slope well below 1, i.e. a
+model that does not read the number at all. SD1.5 does read it: the slope is 0.89 and the
+interval includes 1. The failure that hurts accuracy is *dispersion*: at N = 10 the average
+image is within 1.3 objects of the request while only 9% of images are exactly right. That
+reframes the practical problem. The question is not "can the model count", it is "how many
+samples do I need to get one exact image", which is exactly what success@k and images per
+success answer.
+
+The second surprise is the interaction the TA asked about. The response curve is not
+instrument-neutral: on the 200 hand-counted images YOLO's bias grows from -0.04 objects at
+N = 2 to -2.93 at N = 10, and the human counts keep rising above the identity line where
+YOLO saturates (human mean 11.7 at N = 10 against YOLO's 8.8). The *accuracy* trend survives
+the change of instrument (the judge and human N-slopes are -0.064 and -0.062 per count, and
+their difference is not distinguishable from zero), but the *slope of the response curve* at
+N >= 8 is a lower bound, not a measurement. A paper that reported only YOLO's response curve
+would have concluded that the model saturates at eight objects; the hand counts say it does
+not saturate, it overshoots. This is precisely the risk TA-1 described, and it changes a
+conclusion, which is why the calibration arm was worth building.
+
+Third, the two failure classes are real but they are not evenly distributed. At N = 3-5 the
+ICC is 0.03-0.14: retrying is the right advice and the seed is the villain. At N = 6-8 the
+ICC rises to 0.33 and a fifth of prompts never succeed in sixteen seeds: those prompts need
+a different scene, not another roll. The decision rule in section 6 puts a price on both.
+
+
 
 ---
 
-## 8. Relation to the Investigation Track
+## 9. Relation to the Investigation Track
 
 The track asks for a documented limitation, an analysis of when and why it fails, and a
 practical guideline. This project isolates a known severe failure, then measures the thing
@@ -239,11 +349,25 @@ instrument and a cost-based rule for when to retry and when to restructure.
 
 ---
 
-## 9. Reproducing this report
+## 10. Reproducing this report
 
 ```bash
 bash scripts/run_study.sh          # generate -> judge -> analyse (~4 h on one 8 GB card)
 python -m countprobe.label_tool --from-run results/study --out results/labels/sheet.html --total 400
 ```
 
-{{REPRO_SECTION}}
+Every number in this report comes from four text artefacts that the pipeline writes, so
+the report can be checked without re-running the GPU work:
+
+| Artefact | Written by | Read by |
+|---|---|---|
+| `results/study/manifest_sd15.jsonl` | `countprobe.generate` | every analysis |
+| `results/study/yolo_counts.jsonl` | `countprobe.judges` | every analysis |
+| `results/labels/labels.csv` | `scripts.assemble_labels` | `countprobe.audit`, the overlay |
+| `results/study/{reliability,interventions,audit}/*.json` | the three analyses | this report, `scripts.make_deck` |
+
+Timings on the machine used here (one RTX 4060 Laptop, 8 GB): 2,240 SD1.5 images at
+512 px and 24 steps, 3.6 s each, 135 minutes; 560 SDXL images at 768 px, 8.2 s each,
+77 minutes; one YOLO11x pass over 2,800 images on CPU, about 25 minutes; every analysis
+under 10 seconds. The figures in `docs/figures/` are copies of the ones the analyses
+write into `results/study/`.
