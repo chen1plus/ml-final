@@ -132,7 +132,82 @@ and a partially occluded instance counts if it is identifiable. {{ANNOTATOR_SENT
 
 ## 4. Results: is it the prompt or the dice roll?
 
-{{RELIABILITY_SECTION}}
+### 4.1 The number is read, but the count is dispersed (RQ1)
+
+SD1.5 on the main arm (70 prompts, 16 seeds each) gives a response slope of
+**0.89 (95% CI 0.70–1.10)** counted objects per requested object. The confidence
+interval includes 1: on average, asking for two more objects buys about two more
+objects. The **H1 prediction of a strongly sublinear slope is rejected** for SD1.5 at
+these counts. What is true is saturation at the top: the mean counted count is
+
+| N | 2 | 3 | 4 | 5 | 6 | 8 | 10 |
+|---|---|---|---|---|---|---|---|
+| E[counted] | 2.18 | 3.11 | 3.82 | 5.23 | 6.28 | 8.49 | 8.71 |
+
+so between N = 8 and N = 10 the model gains 0.2 objects for two more requested, while
+the spread across seeds (SD 5.2) dwarfs that gain. Exact accuracy falls from 0.61 at
+N = 2 to 0.09 at N ≥ 8 (table below).
+
+The dispersion is the finding: at N = 10 the *mean* is within 1.3 objects of the target
+while only 9% of individual images hit it. This is why an accuracy number alone says
+little about whether the model "knows" the number: it does, on average, and it is the
+per-image variance that destroys accuracy.
+
+| N | prompts | seeds | E[counted] | SD | exact rate | reachable | never reachable |
+|---|---|---|---|---|---|---|---|
+| 2 | 10 | 16 | 2.18 | 1.01 | 0.61 | 1.00 | 0.00 |
+| 3 | 10 | 16 | 3.11 | 1.28 | 0.38 | 1.00 | 0.00 |
+| 4 | 10 | 16 | 3.82 | 1.84 | 0.30 | 0.90 | 0.10 |
+| 5 | 10 | 16 | 5.23 | 2.63 | 0.24 | 1.00 | 0.00 |
+| 6 | 10 | 16 | 6.28 | 3.59 | 0.16 | 0.90 | 0.10 |
+| 8 | 10 | 16 | 8.49 | 5.23 | 0.09 | 0.80 | 0.20 |
+| 10 | 10 | 16 | 8.71 | 5.20 | 0.09 | 0.80 | 0.20 |
+
+![Response curve](figures/response_curve.png)
+
+### 4.2 Most of the error is the die at small counts, the scene at large ones (RQ2)
+
+The pooled ICC for SD1.5 is 0.49, but that number is inflated by pooling counts whose
+means differ by construction (the N trend itself counts as between-prompt variance).
+The honest decomposition is the within-count one:
+
+| N | 2 | 3 | 4 | 5 | 6 | 8 | 10 |
+|---|---|---|---|---|---|---|---|
+| ICC (within N) | 0.25 | 0.11 | 0.03 | 0.14 | 0.33 | 0.32 | 0.24 |
+
+At N = 3–5 almost all count variance is seed-level: the seed decides, and the prompt is
+not the problem. At N = 6–8 about a third is between-prompt: some prompts are
+systematically harder. Only 4.3% of prompts have a single wrong count holding at least
+half their seeds, so the two failure modes are not "one stable wrong answer" versus
+"noise"; they are two ends of a continuum that shifts with N.
+
+![ICC by N](figures/icc_by_n.png)
+
+### 4.3 Resampling works, up to a price (RQ3)
+
+91.4% of SD1.5 prompts succeed at least once in 16 seeds. Reachability falls with N:
+20% of prompts are never exact in 16 seeds at N = 8 and at N = 10. Those prompts are not
+proven impossible, the rule-of-three upper bound on their success probability is 19%,
+but at k = 16 they are a different failure class from a prompt that succeeds one time in
+six.
+
+Resampling therefore has a price that grows with N. In-sample, success@8 is 0.995 at
+N = 2 and 0.533 at N = 10. The right-hand panel below is the honest version: each
+prompt's success probability is estimated on the first eight seeds and success@k is
+scored on the remaining eight, which gives 0.977 at N = 2 and 0.639 at N = 10, and 0.908
+versus 0.434 at k = 4.
+
+![Reachability](figures/reachability.png)
+
+![success@k](figures/success_at_k.png)
+
+The cost of a correct image by retrying the same prompt is 1.6 images at N = 2, 4.1 at
+N = 5 and 11.4 at N = 10. At N ≥ 8 a third of the retries are spent on prompts that will
+not succeed at all, which is what the decision rule in section 6 uses.
+
+{{SDXL_SENTENCE}}
+
+
 
 ---
 
