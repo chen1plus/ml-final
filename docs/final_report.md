@@ -270,13 +270,72 @@ not succeed at all, which is what the decision rule in section 6 uses.
 
 ## 5. Results: do prompt changes help? (TA-2)
 
-{{INTERVENTIONS_SECTION}}
+### 5.1 What the prompts actually change
 
----
+Each intervention is paired against the reference cell (numeral, plain table, no layout)
+at the same category and requested count, with a prompt-level bootstrap. "Detectable"
+below means both the exact-rate and the mean-count intervals exclude zero, in either
+direction; it says the prompt *moves a number*, not that it moves it the right way.
+
+{{INTERVENTIONS_TABLE}}
+
+Four things are stable enough to report:
+
+1. **"Exactly N" moves the count up, not the accuracy.** Spelling out "exactly 8 apples,
+   no more, no fewer" raises the number of apples drawn by **about 1.8 objects at N = 8**
+   (95% CI 0.06-3.66) and about 1.0 at N = 4, while the exact-count rate is unchanged
+   (+0.006 at N = 8). The instruction is obeyed in the mean and ignored in the
+   distribution: the model stops under-drawing and starts over-drawing, and the fraction
+   of exact images does not move.
+2. **A cluttered scene costs objects.** Moving from a plain table to a table with other
+   objects around lowers the drawn count by **about 2.6 objects at N = 8** (95% CI -4.4 to
+   -1.1). Interesting because it is the opposite direction from the "exactly" effect and
+   the same sign as the detector's own bias at high N: clutter makes instances overlap and
+   disappear, for the generator and for the counter alike.
+3. **Casual phrasing hurts.** Asking "Can you show me a picture with 4 apples" instead of
+   the declarative prompt lowers the exact rate by **about 10 percentage points at N = 4**
+   (95% CI -17 to -3), the only phrasing level whose pooled effect on accuracy is
+   detectable, and it is in the wrong direction.
+4. **The row hint is not neutral.** Adding "the apples are arranged in a single row" does
+   not raise the exact rate anywhere; at N = 8 it lowers it by **8 points** (-14 to -3),
+   and at N = 4 it raises the mean count by about 1.9 objects. A layout instruction changes both
+   the count and the failure pattern, and in this design it does not help.
+
+The practical reading: prompt wording is a knob that moves the *distribution* of drawn
+counts. It is not a knob that makes a count exact, and one of the five phrasings
+(casual) plus the row hint make exactness worse at the counts we tested.
+
+![Phrasing: exact rate by template](figures/interventions_exact_rate.png)
+
+![Scene: exact count and mean count](figures/scene_effect.png)
+
+### 5.2 Do the interventions beat retrying?
+
+No. With a correct image costing 1.6 generated images at N = 2 and 11.4 at N = 10, the
+only remedy that wins at any requested count is to retry the same prompt: at N = 4 the best
+alternative (a cluttered scene) reaches a 0.31 exact rate against the reference's 0.30, and
+at N = 8 the best (the word template) reaches 0.12 against 0.09. Neither is twice the
+reference, which is the rule the decision table applies.
 
 ## 6. A decision rule with numbers
 
-{{DECISION_SECTION}}
+The rule we can defend with these data is deliberately conservative:
+
+> Retry the same prompt while its observed success rate justifies the spend. If the prompt
+> has never succeeded in sixteen tries, stop retrying: at N >= 8 that is a fifth of prompts,
+> and the expected return on more samples is bounded above by 19%.
+
+{{DECISION_TABLE}}
+
+Two numbers make the rule operational. First, the price of a correct image by retrying:
+1.6 images at N = 2, 3.3 at N = 4, 6.2 at N = 6, 8.0 at N = 8, 11.4 at N = 10. Second, the
+fraction of prompts that never succeed, which is where the price stops being finite: 20% at
+N = 8 and N = 10. Past that point the spend is not buying draws from a distribution, it is
+buying draws from a prompt that this model cannot satisfy.
+
+![Cost of the remedies](figures/cost_of_remedies.png)
+
+
 
 ---
 

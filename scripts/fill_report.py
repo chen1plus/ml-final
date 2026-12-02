@@ -104,6 +104,47 @@ def human_means(run: Path, labels: Path) -> dict:
     return out
 
 
+
+def interventions_block(run: Path) -> dict:
+    path = run / "interventions" / "interventions.json"
+    if not path.exists():
+        return {}
+    d = json.loads(path.read_text())
+    rows = []
+    for family in ("phrasing", "scene", "layout"):
+        block = d.get("families", {}).get(family, {}).get("models", {})
+        for model, mb in block.items():
+            for level, lb in mb.get("levels", {}).items():
+                pooled = {
+                    "exact_rate": lb.get("exact_rate", {}),
+                    "mean_count": lb.get("mean_count", {}),
+                    "effective": lb.get("effective", False),
+                }
+                cells = [("pooled", pooled)] + sorted(
+                    lb.get("per_n", {}).items(), key=lambda kv: int(kv[0])
+                )
+                for n, cell in cells:
+                    e, c = cell["exact_rate"], cell["mean_count"]
+                    rows.append(
+                        {
+                            "family": family,
+                            "level": level,
+                            "N": n if n == "pooled" else int(n),
+                            "exact Δ": f"{e['difference']:+.3f} [{e['lo']:+.3f}, {e['hi']:+.3f}]",
+                            "count Δ": f"{c['difference']:+.2f} [{c['lo']:+.2f}, {c['hi']:+.2f}]",
+                            "detectable": "yes" if cell.get("effective") else "no",
+                        }
+                    )
+    table = md_table(pd.DataFrame(rows)) if rows else ""
+    out = {"INTERVENTIONS_TABLE": table}
+
+    rule = run / "interventions" / "decision_rule.md"
+    if rule.exists():
+        lines = [ln for ln in rule.read_text().splitlines() if ln.startswith("|")]
+        out["DECISION_TABLE"] = "\n".join(lines) if lines else ""
+    return out
+
+
 def abstract_block(run: Path) -> str:
     """A short results paragraph for the abstract, from the analysis outputs."""
     rel_path = run / "reliability" / "reliability.json"
@@ -148,6 +189,7 @@ def main() -> None:
     text = Path(args.report).read_text()
     values: dict[str, str] = {}
     values.update(audit_block(run))
+    values.update(interventions_block(run))
     values.update(human_means(run, Path(args.labels)))
     abstract = abstract_block(run)
     if abstract:
