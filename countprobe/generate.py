@@ -55,9 +55,11 @@ def load_pipeline(model_key: str, device: str, size: int):
     else:
         pipe = pipe.to(device)
     pipe.set_progress_bar_config(disable=True)
-    if cuda:
-        pipe.enable_attention_slicing()
-    pipe.enable_vae_slicing()
+    # Slice attention / VAE only when the installed diffusers still exposes it: newer
+    # releases removed the methods because the default backends are already memory-lean.
+    for method in ("enable_attention_slicing", "enable_vae_slicing"):
+        if hasattr(pipe, method):
+            getattr(pipe, method)()
     return pipe
 
 
