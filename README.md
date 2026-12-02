@@ -1,127 +1,105 @@
-# Prompt or Dice Roll? — 物件數量失效的診斷
+# Prompt or Dice Roll? — Decomposing object-count failures in text-to-image models
 
-I2ML 2026 Term Project（Investigation Track）。
-題目：**Text-to-image 模型的數量錯誤，是 prompt 的穩定屬性，還是 seed 的樂透？**
+I2ML 2026 Term Project (Investigation Track), Team 22:
+王品媛、黃羿慈、陳弈嘉、謝承軒.
 
-不是再做一個 counting benchmark，而是問一個現有 benchmark 的取樣設計回答不了的問題。
+**Question.** When a text-to-image model draws the wrong number of objects, is the failure
+a property of the *prompt* or of the *seed*? Existing benchmarks report one accuracy per
+prompt, which cannot tell those apart. We sample the same prompt with sixteen seeds and
+measure the distribution instead of the score.
 
-## 研究一句話
-
-> 同一個 prompt 跑 16 個 seed：模型到底有沒有在讀那個數字（E[k̂|N] 的斜率）？
-> 錯誤是集中在某些 prompt（結構性、重試也沒用），還是分散在 seed（樂透、重試有用）？
-> 哪些 prompt 在 16 個 seed 內一次都沒對（成功率上限約 19%，不是「證明不可能」）？
-
-三個量：**response curve**、**ICC（prompt vs seed 變異）**、**reachability / success@k**。
-最後給一個決策規則：什麼時候該重抽，什麼時候該改結構。
-
-## 目前進度
-
-| 文件 | 內容 |
+| Deliverable | Where |
 |---|---|
-| [`docs/proposal.md`](docs/proposal.md) | 可提交的 proposal（新方向：response curve / 變異分解 / reachability） |
-| [`docs/literature_review.md`](docs/literature_review.md) | 文獻與缺口；含 NumBench 完整比較 |
-| [`docs/pilot_study.md`](docs/pilot_study.md) | 可行性：科學證據、實測技術限制、5060 成本、go/no-go |
-| [`docs/presentation_3min.md`](docs/presentation_3min.md) | 11/03 三分鐘講稿（**不提 NumBench**） |
-| `countprobe/` | 生成 → judge → response curve / ICC / reachability 分析 |
+| Final proposal, as presented | [`assets/proposal_talk_v2.pptx`](assets/proposal_talk_v2.pptx) (verbatim, sha256 `b8a22eb3…`) |
+| Slide-by-slide talk script | [`docs/proposal_talk.md`](docs/proposal_talk.md) |
+| Final report | [`docs/final_report.md`](docs/final_report.md) |
+| Final talk | [`assets/final_talk.pptx`](assets/final_talk.pptx) |
+| TA feedback and what changed | [`docs/ta_feedback.md`](docs/ta_feedback.md) |
+| Deviations from the proposal | [`docs/deviations.md`](docs/deviations.md) |
+| Literature and gap | [`docs/literature_review.md`](docs/literature_review.md) |
+| Feasibility memo | [`docs/pilot_study.md`](docs/pilot_study.md) |
+| 3-minute proposal script (11/03) | [`docs/presentation_3min.md`](docs/presentation_3min.md) |
 
-- [x] 課程規定與時程（proposal 11/03、final 12/17–12/24）
-- [x] 文獻盤點與方向修正
-- [x] Pipeline smoke test（2 張圖跑通）
-- [ ] 5060 上的 diagnostic pilot：3 prompts × 16 seeds
-- [ ] 400 張人工標註（judge 校準）
-- [ ] proposal 組員名單
-- [ ] 11/03 前交 eeclass（格式依 eeclass 公告）
+## Design in one table
 
-> 這台 M3 下載 HF checkpoint 只有 ~36 KB/s（SD1.5 要 ~30 小時），免費 hosted endpoint
-> 也已回 402。**生成請在 5060 上跑**，詳見 `docs/pilot_study.md`。
+| Arm | Prompts | Seeds | Images (SD1.5) | Answers |
+|---|---|---|---|---|
+| `main` | 10 categories × 7 counts (2,3,4,5,6,8,10), numeral, white table | 16 | 1,120 | RQ1–RQ3 |
+| `phrasing` | the same categories and counts {4,8} × 4 extra templates | 8 | 640 | RQ4 |
+| `scene` | × 2 extra scenes (cluttered table, realistic location) | 8 | 320 | RQ4 |
+| `layout` | "arranged in a single row" | 8 | 160 | RQ4 |
 
----
+SD1.5 at 512 px covers all four arms; SDXL at 768 px covers the main arm at k = 8
+(560 images). 2,800 images in total, generated on one RTX 4060 Laptop.
 
-## 我們和 NumBench 的差異（隊友看這段）
+Five templates (numeral, word, explicit, collection, casual) and three scenes (white
+table, cluttered table, category-specific realistic location) are the direct response to
+the mid-course TA comment; so is the 400-image hand-counted calibration of the YOLO
+counter, stratified by requested count.
 
-### NumBench 是什麼
+## What was measured
 
-arXiv:2608.28206（2026/08），目前最大規模的 T2I 計數 benchmark：
+- **RQ1 response curve:** slope of E[count] on N, cluster bootstrap over prompts.
+- **RQ2 variance decomposition:** ICC(1) of the count within prompt, per requested count.
+- **RQ3 reachability:** prompts that never succeed in 16 seeds (with the rule-of-three
+  bound), success@k, and a held-out 8/8 seed split so resampling is not scored on the
+  seeds that defined reachability.
+- **RQ4 interventions:** paired contrasts for phrasing, scene and layout, plus
+  images-per-success for each remedy.
+- **The instrument:** 400 hand counts blind to N, detector agreement, bias and κ by
+  requested count, and a sensitivity re-analysis of the N-trend.
 
-- **640,000** prompts、**1,600** 類別、數量 **1–100**
-- 因子設計：單/雙類別 × 自由/引導 layout（grid、scene、random）× 外觀乾淨/修改
-- 9 個系統：5 商用（OpenAI、Gemini、Sora、Midjourney、Grok）、2 開源（SDXL、FLUX.2 dev）、2 專門方法（CountGen、Bounded Attention）
-- 指標 cw-NPS：3 個 detector 集成 + confidence 加權
-- 人類驗證 14,400 張（9 系統 × 1,600），count ≤ 50 可信
-- 結論：要求數量是最大因子，其次 layout、composition；grid 最有效；>50 個幾乎全弱
-- 設計是廣度優先：每個 prompt 一個分數，報的是準確率；沒有 seed 層級的重複取樣或變異分析
-
-### 它結構上回答不了的三件事
-
-| 問題 | 為什麼 NumBench 答不了 | 我們怎麼答 |
-|---|---|---|
-| 模型有沒有在讀數字？ | 只報 P(correct \| N)，不報 E[k̂ \| N] | 每個 prompt 16 seeds，估 E[k̂\|N] 的斜率與飽和點 |
-| 錯誤是 prompt 的還是 seed 的？ | 每個 prompt 只報一個分數，變異來源混在一起 | ICC = between-prompt variance / total |
-| 這個 prompt 有可能對嗎？ | 沒有同 prompt 重複取樣 | reachability（16 seeds 內是否曾成功）、success@k |
-| 該重抽還是該改結構？ | 沒有成本軸，也沒有可達性 | images-per-success、決策規則 |
-
-### 一句話版本
-
-> NumBench 量的是「**多常**錯」；我們量的是「**為什麼同一個 prompt 有時對、有時錯**，以及這能不能靠重抽解決」。
-
-### 我們**不**主張的事
-
-- 不是更大的 benchmark（我們只有 ~3,500 張，NumBench 有 64 萬 prompt）
-- 不是新方法、不是 SOTA、不是模型改進
-- 不取代 NumBench；我們用它沒有回答的問題當動機
-
-### 什麼情況下我們的立論會變弱（要誠實）
-
-如果 pilot 顯示：E[k̂|N] 的斜率接近 1、ICC 接近 0（錯誤幾乎全是 seed 雜訊）、而且幾乎所有
-prompt 在 16 seeds 內都成功過——那「prompt vs seed」這個切法就沒有東西可講。屆時我們
-改成報 negative result，並把重點移到 judge 偏差與 reachability 的成本分析。這是 W1 pilot
-要先驗的，不要等 W6 才發現。
-
-### 被問到時怎麼答（背這句）
-
-> NumBench measures *how often* models fail at 640k prompts, one score per prompt. We
-> measure *why the same prompt sometimes succeeds*, and whether that failure is repairable
-> by resampling. Different question, different sampling design: 16 seeds per prompt.
-
-### 提不提？在哪提？
-
-| 場合 | 做法 |
-|---|---|
-| 書面 proposal | **只提一次**，放在 motivation 的轉折：描述性問題已被 640k-prompt benchmark 回答，所以我們問診斷性問題 |
-| 3 分鐘口頭 | **完全不提名字**，只說「現有 benchmark 只報準確率，無法分解誤差」 |
-| `literature_review.md` | 完整比較表、逐條差異、限制 |
-| Q&A | 上面那句 |
-
----
-
-## 程式
-
-```
-countprobe/
-  prompts.py             # CountProbe prompt suite（12 類別 × 10 數量 × 3 講法 × 2 場景）
-  generate.py            # SD1.5 / SDXL，固定 seed，可續跑
-  judges.py              # YOLO（COCO）計數，多個 confidence threshold
-  analyze.py             # 基本的 exact-match / bias / p(k̂|N)
-  analyze_reliability.py # 新方向：response curve、ICC、reachability、success@k
-  contact_sheet.py       # 人工計數 / 圖檔整理
-scripts/
-  pilot.sh / pilot.ps1   # 診斷 pilot：3 prompts × 16 seeds，約 1 分鐘
-```
+## Reproducing
 
 ```bash
 uv venv --python 3.11 .venv
-uv pip install --python .venv/bin/python -r requirements.txt
+uv pip install --python .venv/bin/python torch torchvision diffusers transformers \
+    accelerate safetensors ultralytics pillow pandas matplotlib numpy scipy statsmodels python-pptx
+source scripts/_env.sh                     # repo-local caches (HF_HOME, UV_CACHE_DIR, TMPDIR)
 
-# 5060 上：診斷 pilot（3 prompts × 16 seeds）
-bash scripts/pilot.sh
-# Windows: .\scripts\pilot.ps1
+python scripts/download_models.py          # SD1.5 + SDXL weights, ~10 GB, into .cache/
+bash scripts/run_study.sh                  # generate -> judge -> analyse (~4 h on one 8 GB card)
 
-# 主實驗（單一模型、主 grid 70 prompts × 16 seeds）
-.venv/bin/python -m countprobe.generate --model sd15 --size 512 --steps 24 \
-  --counts 2,3,4,5,6,8,10 --categories apple,banana,cup,bottle,book,chair,car,dog,cat,umbrella \
-  --phrasings numeral --seeds 16 --out results/main_sd15
+python -m countprobe.label_tool --from-run results/study \
+    --out results/labels/sheet.html --total 400      # sheets for a human annotator
+python -m countprobe.analyze_reliability --run results/study --conf 0.25 --labels results/labels/labels.csv
+python -m countprobe.analyze_interventions --run results/study --conf 0.25
+python -m countprobe.audit --labels results/labels/labels.csv \
+    --judge results/study/yolo_counts.jsonl --conf 0.25 --out results/study/audit
+python -m scripts.make_deck --run results/study --out assets/final_talk.pptx
 ```
 
-主實驗：70 prompts × 16 seeds × 2 models + minimal pairs + layout ≈ 3,500 張；
-SD1.5 約 1 h、SDXL 約 2.5 h（RTX 5060）。
-`results/pilot_smoke/` 只是 2 張圖的 pipeline smoke test，不是數據。
+Manifests, detector counts, labels and figures are versioned; the 2,800 PNGs are not
+(`results/<run>/images/`), and `.cache/` holds the weights.
+
+## Code
+
+```
+countprobe/
+  prompts.py              5 templates × 3 scenes × layout, deterministic per-prompt seeds
+  design.py               the four arms and their seed budgets
+  generate.py             SD1.5 / SDXL, restartable, shardable, arm-aware
+  judges.py               YOLO11x; one detection pass -> counts at every threshold
+  analyze.py              exact-match, signed bias, p(k̂|N)
+  analyze_reliability.py  response curve, ICC, reachability, held-out success@k
+  analyze_interventions.py paired contrasts and the images-per-success decision rule
+  audit.py                detector vs hand counts, stratified by N, sensitivity analysis
+  label_tool.py           offline HTML labeling sheet + stratified sampler
+  contact_sheet.py        quick contact sheets
+scripts/
+  run_study.sh            the whole pipeline, restartable per step
+  chain_finish.sh         judge -> SDXL -> judge -> analyses, unattended
+  download_models.py      prefetch the two checkpoints
+  make_label_sample.py    stratified audit sample
+  make_label_sheets.py    blind contact sheets (the sheet hides N)
+  assemble_labels.py      raw counts -> labels.csv without column mismatches
+  make_deck.py            builds assets/final_talk.pptx from the analysis outputs
+```
+
+## Honest constraints
+
+- One RTX 4060 Laptop (8 GB). SDXL is a cross-model check on the main arm only.
+- 400 labels come from a single annotator, blind to N. There is no inter-human κ;
+  `label_tool.py` exists so a second human pass can be added without touching the analysis.
+- Absolute accuracies are not comparable to published counting tables: different sampler,
+  step count and prompt distribution. Every claim in the report is a within-run contrast.
