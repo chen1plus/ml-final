@@ -1,6 +1,14 @@
+# Environment and caches (never in the tree)
 .cache/
 .venv/
 __pycache__/
+
+# Generated images: the manifests and detector counts are versioned, the pixels are not.
 results/images/
+results/*/images/
+results/**/images/
+*.log
+
+# Model weights pulled by ultralytics
 yolo*.pt
 .DS_Store

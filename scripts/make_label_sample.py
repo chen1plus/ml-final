@@ -49,8 +49,11 @@ def main() -> None:
     picks = []
     for n in ns:
         sub = man[man["n"] == n].sort_values(["category", "seed"])
+        if not len(sub):
+            continue
         by_cat = [g for _, g in sub.groupby("category")]
-        need, i = quotas[n], 0
+        need = min(quotas[n], len(sub))  # a stratum can be small in a partial run
+        i = 0
         while need > 0:
             for g in by_cat:
                 if need == 0:
