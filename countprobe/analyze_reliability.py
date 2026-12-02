@@ -215,14 +215,18 @@ def plot_response(summary: pd.DataFrame, slopes: dict, run: Path, labels: pd.Dat
     fig, ax = plt.subplots(figsize=(5.8, 4.4))
     for model, g in summary.groupby("model"):
         g = g.sort_values("n")
-        ax.errorbar(
+        line = ax.errorbar(
             g["n"], g["mean_count"], yerr=g["sd_count"], marker="o", capsize=3,
             label=f"{model}: slope {slopes[model]['slope']:.2f} "
                   f"[{slopes[model]['lo']:.2f}, {slopes[model]['hi']:.2f}]",
         )
-    if labels is not None and len(labels):
-        hm = labels.groupby("n")["human_count"].mean()
-        ax.plot(hm.index, hm.values, "k*", ms=9, label="human labels (subset)")
+        if labels is not None and len(labels):
+            hm = labels[labels["model"] == model].groupby("n")["human_count"].mean()
+            if len(hm):
+                # Same colour as the model's line, so the human points read as that model.
+                ax.plot(hm.index, hm.values, "*", ms=10, ls="none",
+                        color=line.lines[0].get_color(),
+                        label=f"{model}: human labels ({len(labels[labels['model'] == model])})")
     hi = int(summary["n"].max())
     ax.plot([0, hi], [0, hi], "k--", lw=0.8, label="ideal (slope 1)")
     ax.set(xlabel="requested count N", ylabel="mean counted k\u0302",
