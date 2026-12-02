@@ -212,6 +212,12 @@ argument instead of κ.
 
 ![Detector bias by requested count](figures/judge_bias_by_n.png)
 
+![Mean counted objects under both instruments](figures/human_overlay.png)
+
+The third figure is the audit result that matters for the response curve: YOLO's line bends
+over after N = 6 while the hand counts keep climbing, and the human exact-rate line, which
+is what the headline accuracy claim rests on, tracks YOLO's closely.
+
 
 
 ---
@@ -375,6 +381,8 @@ counts. It is not a knob that makes a count exact, and one of the five phrasings
 (casual) plus the row hint make exactness worse at the counts we tested.
 
 ![Phrasing: exact rate by template](figures/interventions_exact_rate.png)
+
+![Phrasing: mean counted objects by template](figures/interventions_mean_count.png)
 
 ![Scene: exact count and mean count](figures/scene_effect.png)
 
