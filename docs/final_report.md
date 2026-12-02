@@ -4,7 +4,7 @@
 **Report date:** 2026-12-03
 **Proposal:** `docs/proposal.md` (submitted 2026-11-03), talk deck `assets/proposal_talk_v2.pptx`
 **Artifacts:** image bank manifests, detector counts, human labels and every figure in this
-report are produced by the scripts listed in section 9; the deck is `assets/final_talk.pptx`.
+report are produced by the scripts listed in section 10; the deck is `assets/final_talk.pptx`.
 
 ---
 
@@ -13,7 +13,8 @@ report are produced by the scripts listed in section 9; the deck is `assets/fina
 Counting is one of the weakest skills of text-to-image models, and existing benchmarks
 report only *how often* the count is wrong. This project asks a different question: when
 the count is wrong, is the failure a property of the **prompt** or of the **seed**? For
-ten COCO object categories, seven requested counts and sixteen fixed seeds per prompt we
+ten COCO object categories, seven requested counts and a fixed set of seeds per prompt
+(sixteen on SD1.5, eight on SDXL) we
 measure the number-response curve, decompose the count variance into between-prompt and
 within-prompt components, and compute per-prompt reachability and success@k. We then test
 three prompt-side interventions (phrasing template, scene complexity, spatial layout) and
@@ -95,9 +96,10 @@ a street with buildings and other cars in the background"). The layout arm appen
 | SDXL | `stabilityai/stable-diffusion-xl-base-1.0` | 768 | 24 | 7.0 | fp16 | main arm, k = 8 |
 
 2,240 images for SD1.5 and 560 for SDXL, generated on one RTX 4060 Laptop (8 GB). SDXL is
-a cross-model check on the response curve rather than a replication of every arm: at
-768 px with the text encoders on CPU it takes 8.25 s per image on this card, versus 3.6 s
-for SD1.5, so the full four-arm grid would have cost five hours instead of one.
+a cross-model check on the response curve rather than a replication of every arm. The
+realised cost was 3.6 s per image for SD1.5 at 512 px (2.3 hours for the bank) and 11.6 s
+per image for SDXL at 768 px (1.8 hours); replicating all four arms on SDXL would have
+taken about seven hours, which is why it keeps the main arm only.
 
 ### 2.3 Measurement and calibration
 
@@ -125,11 +127,12 @@ not report a κ as if it were one.
   computed per requested count, with ANOVA variance components (unbalanced-group form).
 - **Reachability:** a prompt is "reachable" if at least one of its seeds is exact. Because
   0/16 is not proof of impossibility, such prompts are reported with the rule-of-three
-  upper bound (19%). success@k is the probability that a random k-subset of the seeds
-  contains a correct image, averaged over prompts.
-- **Held-out check:** each prompt's success probability is estimated on the first eight
-  seeds and success@k is evaluated on the remaining eight, so "resampling helps" is not
-  measured on the same seeds that defined reachability.
+  upper bound (19%; 31% for SDXL's 0/8). success@k is the probability that a random k-subset
+  of the seeds contains a correct image, averaged over prompts.
+- **Held-out check:** for SD1.5 (16 seeds), each prompt's success probability is estimated
+  on the first eight seeds and success@k is evaluated on the remaining eight, so "resampling
+  helps" is not measured on the same seeds that defined reachability. SDXL has only eight
+  seeds and is not covered by that check.
 - **Interventions:** paired contrasts against the reference cell, paired on category x N,
   with a 95% prompt-level bootstrap; a contrast counts as effective only when the
   exact-rate and mean-count CIs both exclude zero.
@@ -163,9 +166,9 @@ in section 7 and `docs/deviations.md` D2.
 
 
 The drift is monotone apart from one reversal between N = 6 and N = 8. At N = 2 the
-detector's signed error averages -0.14 objects and 0.77 of images are counted
-exactly right; at N = 10 the error averages -2.72 objects, the mean absolute error is
-3.55 objects, and only 0.21 of images are counted exactly. This is the
+detector's signed error averages -0.14 objects and 77% of images are counted exactly
+right; at N = 10 the error averages -2.72 objects, the mean absolute error is 3.55 objects,
+and only 21% of images are counted exactly. This is the
 failure mode the TA predicted: as the request grows the instances overlap, get cut by the
 frame, or are malformed, and the detector merges or drops them.
 
@@ -181,11 +184,12 @@ interval includes zero. The statement "exact accuracy falls as N grows" is not a
 of the instrument.
 
 **The response curve does not survive.** Mean counted objects is a different matter. On
-the labelled subset the human mean at N = 10 is 13.16 against the detector's
-10.43, and the slope of the human mean on N over the labelled counts is
-1.37 against 1.08 for the detector. The hand counts keep rising
-above the identity line where the detector flattens, so the response slope reported in
-section 4.1 is a lower bound at N >= 8, not a measurement. This is exactly the risk TA-1
+the labelled subset, the hand-counted mean at N = 10 is **11.69** objects for SD1.5 against
+the detector's **8.76**, and **14.62** for SDXL against **12.10**; over the seven counts the
+human means rise at 1.27 objects per count for SD1.5 (detector 0.93) and 1.48 for SDXL
+(detector 1.24). The hand counts keep rising above the identity line where the detector
+flattens, so the response slope reported in section 4.1 is a lower bound at N >= 8, not a
+measurement, for both models. This is exactly the risk TA-1
 described, and here it changes a conclusion: a study that trusted YOLO alone would report
 that the model saturates around eight objects, while the hand counts say it does not
 saturate, it overshoots.
@@ -199,13 +203,14 @@ so the drift with N is a property of the count, not of one generator's image sty
 [0.46, 0.55]). Cohen's κ on "is this image exact" is 0.57 (95% CI [0.48, 0.65]) and
 the quadratic-weighted κ on the counts is 0.79. Both κ's are reported for
 completeness but should not be read as calibration at high N: when almost no image is
-exactly right, "both raters agree it is wrong" carries little information, which is why
-per-count κ turns degenerate at N = 8 and 10 and why the paired difference and the slope
-comparison carry the argument instead.
+exactly right, "both raters agree it is wrong" carries little information, and the
+per-count κ is correspondingly unstable (0.45 at N = 2, 0.77 at N = 5, -0.11 at N = 8,
+0.26 at N = 10). That is why the paired difference and the slope comparison carry the
+argument instead of κ.
 
 ![Detector versus hand counts by requested count](figures/judge_vs_human_by_n.png)
 
-![Detector bias by requested count](figures/agreement_by_n.png)
+![Detector bias by requested count](figures/judge_bias_by_n.png)
 
 
 
@@ -219,7 +224,7 @@ SD1.5 on the main arm (70 prompts, 16 seeds each) gives a response slope of
 **0.89 (95% CI 0.70–1.10)** counted objects per requested object. The confidence
 interval includes 1: on average, asking for two more objects buys about two more
 objects. The **H1 prediction of a strongly sublinear slope is rejected** for SD1.5 at
-these counts. What is true is saturation at the top: the mean counted count is
+these counts. What is true is saturation at the top: the mean counted number is
 
 | N | 2 | 3 | 4 | 5 | 6 | 8 | 10 |
 |---|---|---|---|---|---|---|---|
@@ -245,6 +250,26 @@ per-image variance that destroys accuracy.
 | 10 | 10 | 16 | 8.71 | 5.20 | 0.09 | 0.80 | 0.20 |
 
 ![Response curve](figures/response_curve.png)
+
+### 4.1b SDXL repeats the pattern and overshoots
+
+SDXL on the same prompt grid (k = 8) gives a steeper response: **1.28 counted objects per
+requested object (95% CI 1.06-1.53)**, i.e. the interval excludes 1 and the model draws
+*more* than asked once the request grows. Its exact accuracy is better at low counts
+(0.74 at N = 2 against SD1.5's 0.61) and barely better at the top (0.12 against 0.09), and
+its reachability is worse: **0.83** of prompts succeed at least once in eight seeds, with
+40% of prompts never exact at N = 6 and at N = 10 (the 0/8 rule-of-three bound is 31%).
+
+| N | 2 | 3 | 4 | 5 | 6 | 8 | 10 |
+|---|---|---|---|---|---|---|---|
+| SDXL E[counted] | 2.24 | 3.10 | 4.54 | 5.49 | 7.05 | 9.49 | 12.42 |
+| SDXL exact rate | 0.74 | 0.48 | 0.36 | 0.20 | 0.16 | 0.14 | 0.12 |
+| SDXL never reachable | 0.00 | 0.10 | 0.00 | 0.10 | 0.40 | 0.20 | 0.40 |
+
+The mean at N = 10 is 12.4: SDXL does not fail to count, it fails to *stop* counting.
+That is the clearest single number for the "the model reads the number" claim, and it also
+explains why the two models differ in the variance decomposition (section 4.2): SD1.5's
+error is part prompt-driven, SDXL's is almost entirely seed-driven at these counts.
 
 ### 4.2 Most of the error is the die at small counts, the scene at large ones (RQ2)
 
@@ -283,30 +308,9 @@ versus 0.434 at k = 4.
 ![success@k](figures/success_at_k.png)
 
 The cost of a correct image by retrying the same prompt is 1.6 images at N = 2, 4.1 at
-N = 5 and 11.4 at N = 10. At N ≥ 8 a third of the retries are spent on prompts that will
-not succeed at all, which is what the decision rule in section 6 uses.
-
-### 4.1b SDXL repeats the pattern and overshoots
-
-SDXL on the same prompt grid (k = 8) gives a steeper response: **1.28 counted objects per
-requested object (95% CI 1.06-1.53)**, i.e. the interval excludes 1 and the model draws
-*more* than asked once the request grows. Its exact accuracy is better at low counts
-(0.74 at N = 2 against SD1.5's 0.61) and barely better at the top (0.12 against 0.09), and
-its reachability is worse: **0.83** of prompts succeed at least once in eight seeds, with
-40% of prompts never exact at N = 6 and at N = 10 (the 0/8 rule-of-three bound is 31%).
-
-| N | 2 | 3 | 4 | 5 | 6 | 8 | 10 |
-|---|---|---|---|---|---|---|---|
-| SDXL E[counted] | 2.24 | 3.10 | 4.54 | 5.49 | 7.05 | 9.49 | 12.42 |
-| SDXL exact rate | 0.74 | 0.48 | 0.36 | 0.20 | 0.16 | 0.14 | 0.12 |
-| SDXL never reachable | 0.00 | 0.10 | 0.00 | 0.10 | 0.40 | 0.20 | 0.40 |
-
-The mean at N = 10 is 12.4: SDXL does not fail to count, it fails to *stop* counting.
-That is the clearest single number for the "the model reads the number" claim, and it also
-explains why the two models differ in the variance decomposition (section 4.2): SD1.5's
-error is part prompt-driven, SDXL's is almost entirely seed-driven at these counts.
-
-
+N = 5 and 11.4 at N = 10. At N ≥ 8 a fifth of prompts will not succeed at all, so part of every
+resampling budget is spent on prompts the model cannot satisfy; that is what the decision
+rule in section 6 prices.
 
 ---
 
@@ -348,12 +352,12 @@ Four things are stable enough to report:
 
 1. **"Exactly N" moves the count up, not the accuracy.** Spelling out "exactly 8 apples,
    no more, no fewer" raises the number of apples drawn by **about 1.8 objects at N = 8**
-   (95% CI 0.06-3.66) and about 1.0 at N = 4, while the exact-count rate is unchanged
+   (95% CI 0.02-3.67) and about 1.0 at N = 4, while the exact-count rate is unchanged
    (+0.006 at N = 8). The instruction is obeyed in the mean and ignored in the
    distribution: the model stops under-drawing and starts over-drawing, and the fraction
    of exact images does not move.
 2. **A cluttered scene costs objects.** Moving from a plain table to a table with other
-   objects around lowers the drawn count by **about 2.6 objects at N = 8** (95% CI -4.4 to
+   objects around lowers the drawn count by **about 2.6 objects at N = 8** (95% CI -4.5 to
    -1.1). Interesting because it is the opposite direction from the "exactly" effect and
    the same sign as the detector's own bias at high N: clutter makes instances overlap and
    disappear, for the generator and for the counter alike.
@@ -362,7 +366,7 @@ Four things are stable enough to report:
    (95% CI -17 to -3), the only phrasing level whose pooled effect on accuracy is
    detectable, and it is in the wrong direction.
 4. **The row hint is not neutral.** Adding "the apples are arranged in a single row" does
-   not raise the exact rate anywhere; at N = 8 it lowers it by **8 points** (-14 to -3),
+   not raise the exact rate anywhere; at N = 8 it lowers it by **8 points** (-15 to -3),
    and at N = 4 it raises the mean count by about 1.9 objects. A layout instruction changes both
    the count and the failure pattern, and in this design it does not help.
 
@@ -388,7 +392,10 @@ The rule we can defend with these data is deliberately conservative:
 
 > Retry the same prompt while its observed success rate justifies the spend. If the prompt
 > has never succeeded in sixteen tries, stop retrying: at N >= 8 that is a fifth of prompts,
-> and the expected return on more samples is bounded above by 19%.
+> and the expected return on more samples is bounded above by 19% (31% on SDXL's eight
+> seeds). No prompt-side remedy in this design beats retrying often enough to change that,
+> so the remedy for a wrong count is more samples or a different scene, not a different
+> wording.
 
 | model | N | retry | rephrase | change scene | layout | cheapest | images/success | recommendation |
 |---|---|---|---|---|---|---|---|---|
@@ -408,7 +415,7 @@ The rule we can defend with these data is deliberately conservative:
 | sdxl | 10 | 0.12 | – | – | – | retry | 8.0 | keep retry: it has the highest success probability (0.12 per image) |
 
 Two numbers make the rule operational. First, the price of a correct image by retrying:
-1.6 images at N = 2, 3.3 at N = 4, 6.2 at N = 6, 8.0 at N = 8, 11.4 at N = 10. Second, the
+1.6 images at N = 2, 3.3 at N = 4, 6.2 at N = 6, 10.7 at N = 8, 11.4 at N = 10. Second, the
 fraction of prompts that never succeed, which is where the price stops being finite: 20% at
 N = 8 and N = 10. Past that point the spend is not buying draws from a distribution, it is
 buying draws from a prompt that this model cannot satisfy.
@@ -438,8 +445,8 @@ different instrument; it is not strong enough to claim that a second human would
 
 **Counting is itself hard at high N.** At N = 8 and N = 10 the images routinely contain
 more than ten instances, some occluded or cut. Both the annotator and YOLO make errors
-there, which is visible in the width of the confidence intervals and in the drop of
-quadratic-weighted κ at those strata. The high-N conclusions are therefore about the
+there, which is visible in the width of the confidence intervals and in the collapse of
+Cohen's κ at those strata. The high-N conclusions are therefore about the
 direction of the bias, not about a precise object count.
 
 **0/16 is a bound, not a proof.** A never-reachable prompt is one that failed sixteen
@@ -459,20 +466,20 @@ samples do I need to get one exact image", which is exactly what success@k and i
 success answer.
 
 The second surprise is the interaction the TA asked about. The response curve is not
-instrument-neutral: on the 200 hand-counted images YOLO's bias grows from -0.04 objects at
-N = 2 to -2.93 at N = 10, and the human counts keep rising above the identity line where
-YOLO saturates (human mean 11.7 at N = 10 against YOLO's 8.8). The *accuracy* trend survives
-the change of instrument (the judge and human N-slopes are -0.064 and -0.062 per count, and
-their difference is not distinguishable from zero), but the *slope of the response curve* at
-N >= 8 is a lower bound, not a measurement. A paper that reported only YOLO's response curve
+instrument-neutral: on the 400 hand-counted images YOLO's bias grows from -0.14 objects at
+N = 2 to -2.72 at N = 10, and the human counts keep rising above the identity line where
+YOLO saturates (human mean 11.7 at N = 10 against YOLO's 8.8 on SD1.5, 14.6 against 12.1 on
+SDXL). The *accuracy* trend survives the change of instrument (the judge and human N-slopes
+are -0.061 and -0.063 per count, and their difference is not distinguishable from zero), but
+the *slope of the response curve* at N >= 8 is a lower bound, not a measurement. A paper that reported only YOLO's response curve
 would have concluded that the model saturates at eight objects; the hand counts say it does
 not saturate, it overshoots. This is precisely the risk TA-1 described, and it changes a
 conclusion, which is why the calibration arm was worth building.
 
 Third, the two failure classes are real but they are not evenly distributed. At N = 3-5 the
 ICC is 0.03-0.14: retrying is the right advice and the seed is the villain. At N = 6-8 the
-ICC rises to 0.33 and a fifth of prompts never succeed in sixteen seeds: those prompts need
-a different scene, not another roll. The decision rule in section 6 puts a price on both.
+ICC rises to 0.33 and a fifth of SD1.5 prompts (two fifths of SDXL prompts) never succeed in
+the sampled seeds: those prompts need a different scene, not another roll. The decision rule in section 6 puts a price on both.
 
 
 
@@ -506,7 +513,7 @@ the report can be checked without re-running the GPU work:
 | `results/study/{reliability,interventions,audit}/*.json` | the three analyses | this report, `scripts.make_deck` |
 
 Timings on the machine used here (one RTX 4060 Laptop, 8 GB): 2,240 SD1.5 images at
-512 px and 24 steps, 3.6 s each, 135 minutes; 560 SDXL images at 768 px, 8.2 s each,
-77 minutes; one YOLO11x pass over 2,800 images on CPU, about 25 minutes; every analysis
+512 px and 24 steps, 3.6 s each, 135 minutes; 560 SDXL images at 768 px, 11.6 s each,
+109 minutes; one YOLO11x pass over 2,800 images on CPU, about 25 minutes; every analysis
 under 10 seconds. The figures in `docs/figures/` are copies of the ones the analyses
 write into `results/study/`.
