@@ -32,9 +32,23 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--append", action="store_true", help="append to sample_all.csv")
     ap.add_argument("--out", default="")
+    ap.add_argument("--from-design", action="store_true",
+                    help="build the sample from the design, even if images do not exist yet")
     args = ap.parse_args()
 
-    man = pd.read_json(Path(args.run) / f"manifest_{args.model}.jsonl", lines=True)
+    if args.from_design:
+        from countprobe.design import study_prompts
+        from countprobe.prompts import seeds_for
+
+        rows = []
+        for p in study_prompts(("main",)):
+            for seed in seeds_for(p["prompt_id"], p["seeds"]):
+                rows.append({**p, "model": args.model, "seed": seed,
+                             "image": str(Path(args.run) / "images" / args.model
+                                          / f"{p['prompt_id']}_s{seed}.png")})
+        man = pd.DataFrame(rows)
+    else:
+        man = pd.read_json(Path(args.run) / f"manifest_{args.model}.jsonl", lines=True)
     man = man[man["phrasing"] == "numeral"]
     man = man[(man["scene"] == "plain") & (man["layout"] == "none")]
 

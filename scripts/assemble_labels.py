@@ -47,7 +47,7 @@ def main() -> None:
     if missing.any():
         raise SystemExit(f"{int(missing.sum())} image_id values are not in {args.sample}")
     merged["annotator"] = args.annotator
-    out_df = merged[SCHEMA].sort_values(["model", "n", "image_id"])
+    out_df = merged.sort_values(["model", "n", "image_id"])[SCHEMA]
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
