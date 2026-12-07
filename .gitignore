@@ -16,3 +16,6 @@ yolo*.pt
 # Labeling contact sheets are regenerable from labels.csv + sample.csv
 # (scripts/make_label_sheets.py); they would add ~170 MB to the tree.
 results/labels/sheets*/
+
+# Shareable archives built from the image bank (not versioned)
+exports/
