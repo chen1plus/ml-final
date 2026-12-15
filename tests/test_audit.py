@@ -422,9 +422,9 @@ class DecisionRuleTests(unittest.TestCase):
         self.assertNotIn("hand-labelled", audit_source)
         self.assertNotIn("hand counts", audit_source)
         self.assertNotIn("hand-labelled", audit_source)
-        self.assertIn("ai reference labels", audit_source)
-        # The user-facing audit figure labels are AI reference labels.
-        self.assertIn("AI reference labels", (ROOT / "countprobe" / "audit.py").read_text())
+        self.assertIn("human reference labels", audit_source)
+        # The user-facing audit figure labels are the human reference labels.
+        self.assertIn("human reference labels", (ROOT / "countprobe" / "audit.py").read_text())
 
 
 if __name__ == "__main__":

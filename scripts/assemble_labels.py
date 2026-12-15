@@ -171,7 +171,7 @@ def main(argv: list[str] | None = None) -> None:
         prev = pd.read_csv(out)
         prev = prev[~prev["annotator"].astype(str).isin(annotators)]
         out_df = pd.concat([prev, out_df], ignore_index=True)
-    out_df.to_csv(out, index=False)
+    out_df.to_csv(out, index=False, lineterminator="\n")  # same bytes on Windows
     print(f"{len(out_df)} labeled rows (annotator(s): {', '.join(annotators)}) -> {out}")
     print(out_df.groupby(["model", "n"]).size().to_string())
 

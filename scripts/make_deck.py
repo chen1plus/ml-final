@@ -296,7 +296,7 @@ def slide_title(prs, run: Path, rel: dict, audit: dict, iv: dict) -> None:
                                          audit.get("overall", {}).get("n_images", 400))
     textbox(slide, Inches(0.9), Inches(6.4), Inches(11.0), Inches(0.5),
             f"SD1.5 + SDXL, {total_images:,} generated images, "
-            f"{labels} AI-assisted reference counts", size=12, color=MUTED)
+            f"{labels} human-labelled audit images", size=12, color=MUTED)
 
 
 def slide_question(prs, run: Path, rel: dict, audit: dict) -> None:
@@ -320,7 +320,7 @@ def slide_question(prs, run: Path, rel: dict, audit: dict) -> None:
             "RQ2 · how much of the variance is between prompts (ICC)?\n"
             "RQ3 · which prompts never succeed, and what does resampling buy?\n"
             "RQ4 · do phrasing, scene and layout move the count?\n\n"
-            f"Plus an audit instrument: {labels} AI-assisted reference counts "
+            f"Plus an audit instrument: {labels} images counted by hand "
             "(200/model, main arm only), blind to N.", size=15)
     footer(slide, "Unit of analysis: the prompt × seed distribution.")
 
@@ -356,7 +356,7 @@ def slide_design(prs, run: Path, rel: dict, iv: dict) -> None:
 
 def slide_audit(prs, run: Path, audit: dict, threshold: dict) -> None:
     slide = blank(prs)
-    heading(slide, "The counter is an instrument: audited against AI reference labels", "measurement · TA-1")
+    heading(slide, "The counter is an instrument: audited against human labels", "measurement · TA-1")
     ov = audit.get("overall", {})
     counts = audit.get("counts", {})
     rc = audit.get("response_curve", {}).get("models", {})
@@ -373,17 +373,22 @@ def slide_audit(prs, run: Path, audit: dict, threshold: dict) -> None:
     excluded, included, _ = threshold_curve_confs(threshold)
     primary = audit.get("conf")
     primary_txt = f"primary {primary:g}; " if primary is not None else ""
+    hva_path = run / "audit" / "human_vs_ai.json"
+    hva_txt = ""
+    if hva_path.exists():
+        hva = json.loads(hva_path.read_text(encoding="utf-8")).get("overall", {})
+        hva_txt = (f"; vs earlier AI labels: exact {hva.get('exact_agreement', float('nan')):.2f}, "
+                   f"weighted κ {hva.get('kappa_quadratic', float('nan')):.2f}")
     left = (
-        f"{labels} AI reference labels ({per_model_txt}, main-only)\n"
-        "· one AI annotator, blind to N; no human validation, no inter-human κ "
-        "(proposal's human-label criterion not met)\n"
-        f"· detector-reference exact agreement "
+        f"{labels} human labels ({per_model_txt}, main-only)\n"
+        f"· one annotator, blind to N; no second annotator, no inter-human κ{hva_txt}\n"
+        f"· detector-human exact agreement "
         f"{fmt_ci(ov.get('agree_exact'), ov.get('agree_exact_lo'), ov.get('agree_exact_hi'))}\n"
         f"· mean signed bias "
         f"{fmt_ci(ov.get('bias'), ov.get('bias_lo'), ov.get('bias_hi'), sign=True)} objects\n"
         f"· Cohen's κ {ov.get('kappa', float('nan')):.2f}; "
         f"quadratic-weighted κ {ov.get('wkappa', float('nan')):.2f}\n"
-        f"· accuracy N-trend same direction; detector-reference slope difference "
+        f"· accuracy N-trend same direction; detector-human slope difference "
         f"{fmt_diff(sens, 3)} includes 0\n"
     )
     if excluded or included:
@@ -398,7 +403,7 @@ def slide_audit(prs, run: Path, audit: dict, threshold: dict) -> None:
             size=12.5, space_after=4)
 
     note = ["Response curve is detector-dependent",
-            "Reference-label slope vs detector slope (audit images):"]
+            "Human-label slope vs detector slope (audit images):"]
     for model in ("sd15", "sdxl"):
         block = rc.get(model, {})
         if not block:
@@ -418,8 +423,8 @@ def slide_audit(prs, run: Path, audit: dict, threshold: dict) -> None:
            Inches(5.35), Inches(1.62), 2.25, 3.4)
     figure(slide, find_figure(run, "human_overlay.png", "audit", "reliability"),
            Inches(5.35), Inches(4.02), 2.6, 6.7)
-    footer(slide, "countprobe/audit.py · 400 AI-generated reference labels (one annotator, blind to N); "
-                  "no human validation and no inter-human κ.", size=9.5)
+    footer(slide, "countprobe/audit.py · 400 human labels (one annotator, blind to N); "
+                  "no second annotator, so no inter-human κ.", size=9.5)
 
 
 def slide_response(prs, run: Path, rel: dict, audit: dict) -> None:
@@ -431,7 +436,7 @@ def slide_response(prs, run: Path, rel: dict, audit: dict) -> None:
     for model in ("sd15", "sdxl"):
         block = slopes.get(model, {})
         lines.append(f"  {model_label(model)} {fmt_ci(block.get('slope'), block.get('lo'), block.get('hi'))}")
-    lines.append("AI reference labels (audit subset, 200/model)")
+    lines.append("Human labels (audit subset, 200/model)")
     for model in ("sd15", "sdxl"):
         block = rc.get(model, {}).get("label_slope", {})
         lines.append(f"  {model_label(model)} {fmt_ci(block.get('slope'), block.get('lo'), block.get('hi'))}")
@@ -443,12 +448,12 @@ def slide_response(prs, run: Path, rel: dict, audit: dict) -> None:
         over = "CI unavailable"
     lines += [
         "",
-        f"Detector understates the slope; SD1.5 reference CI {over}.",
+        f"Detector understates the slope; SD1.5 human-label CI {over}.",
     ]
     n10 = {model: rc.get(model, {}).get("n10_means", {}) for model in ("sd15", "sdxl")}
     if n10["sd15"] or n10["sdxl"]:
         lines.append(
-            "N=10 mean count: reference "
+            "N=10 mean count: human "
             f"{n10['sd15'].get('label', float('nan')):.2f} / {n10['sdxl'].get('label', float('nan')):.2f} "
             "vs detector "
             f"{n10['sd15'].get('detector', float('nan')):.2f} / {n10['sdxl'].get('detector', float('nan')):.2f} "
@@ -462,7 +467,7 @@ def slide_response(prs, run: Path, rel: dict, audit: dict) -> None:
     figure(slide, find_figure(run, "response_curve.png", "reliability"),
            Inches(5.85), Inches(1.62), 4.7, 6.6)
     footer(slide, "YOLO slopes: 70 prompts/model, k=16 (SD1.5), k=8 (SDXL). "
-                  "Reference slopes: 400 AI reference labels (200/model), prompt-cluster bootstrap (2,000 resamples).",
+                  "Human-label slopes: 400 human labels (200/model), prompt-cluster bootstrap (2,000 resamples).",
             size=9.5)
 
 
@@ -787,11 +792,11 @@ def slide_limits(prs, run: Path, rel: dict, audit: dict, threshold: dict) -> Non
             "ten COCO classes, two open models, one GPU. "
             "No training, no white-box access, no new generator; absolute accuracies are not "
             "comparable to published tables.\n"
-            f"· Labels: {labels} AI-generated reference counts from one AI annotator, blind to N, "
-            f"{label_model_txt}, main arm only; no human validation and no inter-human κ "
-            "(the proposal's human-label criterion was not met).\n"
+            f"· Labels: {labels} human counts from one annotator, blind to N, "
+            f"{label_model_txt}, main arm only; no second annotator, so no inter-human κ "
+            "(the proposal's two-annotator criterion is only partly met).\n"
             "· Audit scope: the labels cover the main arm only; RQ4 uses YOLO counts on the intervention "
-            "arms and is not validated by labels. Results are detector-dependent: reference slopes "
+            "arms and is not validated by labels. Results are detector-dependent: human-label slopes "
             f"{ref_slopes} vs detector {det_slopes}.\n"
             f"· SDXL covers the main arm only (k=8 vs SD1.5 k=16). Sampled-seed reachability "
             f"{r15:.3f} vs {rxl:.3f} is not evidence SDXL is worse: at matched k=8 both are {k15:.3f}.\n"
@@ -848,8 +853,8 @@ def slide_takeaway(prs, run: Path, rel: dict, audit: dict, iv: dict) -> None:
     bullets = [
         f"· The number is read, but the instrument matters: YOLO slopes "
         f"{slope.get('slope', float('nan')):.2f}/{slope_xl.get('slope', float('nan')):.2f}; "
-        f"AI reference slopes {ref['sd15'].get('slope', float('nan')):.2f}/"
-        f"{ref['sdxl'].get('slope', float('nan')):.2f}, with SD1.5 reference CI "
+        f"human-label slopes {ref['sd15'].get('slope', float('nan')):.2f}/"
+        f"{ref['sdxl'].get('slope', float('nan')):.2f}, with SD1.5 human-label CI "
         f"[{ref_lo:.2f}, {ref_hi:.2f}] {overshoot_txt}.",
         f"· Error is a mix: at small N the seed decides; SD1.5 ICC at N=6-8 is structural "
         f"({icc6:.3f}, {icc8:.3f}), while SDXL's per-N CIs all include 0. Stable wrong mode: "
@@ -867,7 +872,7 @@ def slide_takeaway(prs, run: Path, rel: dict, audit: dict, iv: dict) -> None:
     ]
     textbox(slide, Inches(0.9), Inches(1.75), Inches(11.4), Inches(4.7),
             "\n".join(bullets), size=17, space_after=6)
-    footer(slide, "Code, prompts, manifests, detector counts, 400 AI reference labels and figures: this repository.")
+    footer(slide, "Code, prompts, manifests, detector counts, 400 human labels and figures: this repository.")
 
 
 def main() -> None:

@@ -24,7 +24,7 @@ Outputs (in --out, default <run>/reliability):
   icc_by_n.png              share of count variance that is between-prompt
   reachability.png          sampled-k reachability and matched-k = 8 reachability
   success_at_k.png          in-sample vs held-out success@k
-  human_overlay.png         only with --labels: YOLO vs the AI-generated audit
+  human_overlay.png         only with --labels: YOLO vs the human audit
                             reference labels (file name kept for compatibility)
 
 Methods:
@@ -37,7 +37,7 @@ Methods:
   * A prompt with 0 successes in n seeds gets the exact one-sided 95% Clopper-Pearson
     upper bound on its per-seed success probability: 1 - alpha**(1/n).  For 0/16 this
     is 17.1% and for 0/8 it is 31.2%.  The rule of three is not used.
-  * The 400 reference labels in --labels are AI-generated audit labels, not human or
+  * The 400 reference labels in --labels are human audit labels (one annotator, blind to N), not
     hand labels; the legacy CSV column `human_count` stores the reference count.
 """
 
@@ -110,9 +110,9 @@ def main_arm(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def load_labels(path: Path) -> pd.DataFrame:
-    """Load the AI-generated audit reference labels used for the overlay.
+    """Load the human audit reference labels used for the overlay.
 
-    The 400 reference labels are AI-generated audit labels, not human or hand labels.
+    The 400 reference labels are counts by one human annotator, blind to N.
     The CSV's legacy `human_count` / `human_exact` names are kept for compatibility.
     """
     lab = pd.read_csv(path)
@@ -637,10 +637,10 @@ def plot_response(summary: pd.DataFrame, slopes: dict, run: Path, labels: pd.Dat
         if labels is not None and len(labels):
             hm = labels[labels["model"] == model].groupby("n")["human_count"].mean()
             if len(hm):
-                # Same colour as the model's line, so the AI reference points read as that model.
+                # Same colour as the model's line, so the human reference points read as that model.
                 ax.plot(hm.index, hm.values, "*", ms=10, ls="none",
                         color=line.lines[0].get_color(),
-                        label=f"{_model_label(model)}: AI reference labels "
+                        label=f"{_model_label(model)}: human reference labels "
                               f"(n={len(labels[labels['model'] == model])})")
     hi = int(summary["n"].max())
     ax.plot([0, hi], [0, hi], "k--", lw=0.8, label="ideal (slope 1)")
@@ -663,11 +663,11 @@ def plot_human_overlay(summary: pd.DataFrame, labels: pd.DataFrame, run: Path) -
                      label=f"YOLO ({_model_label(model)})")
         h = labels[labels["model"] == model].groupby("n")["human_count"].mean()
         axes[0].plot(h.index, h.values, marker="*", ls=":",
-                     label=f"AI reference labels ({_model_label(model)})")
+                     label=f"human reference labels ({_model_label(model)})")
     hi = int(summary["n"].max())
     axes[0].plot([0, hi], [0, hi], "k--", lw=0.8, label="ideal")
     axes[0].set(xlabel="requested N", ylabel="mean counted",
-                title="Mean count: YOLO vs AI reference labels")
+                title="Mean count: YOLO vs human reference labels")
     axes[0].grid(alpha=0.25)
     axes[0].legend(frameon=False, fontsize=7)
 
@@ -677,15 +677,15 @@ def plot_human_overlay(summary: pd.DataFrame, labels: pd.DataFrame, run: Path) -
                      label=f"YOLO ({_model_label(model)})")
         h = labels[labels["model"] == model].groupby("n")["human_exact"].mean()
         axes[1].plot(h.index, h.values, marker="*", ls=":",
-                     label=f"AI reference labels ({_model_label(model)})")
+                     label=f"human reference labels ({_model_label(model)})")
     axes[1].set(xlabel="requested N", ylabel="exact-count rate",
-                title="Exact-count rate: YOLO vs AI reference labels")
+                title="Exact-count rate: YOLO vs human reference labels")
     axes[1].set_ylim(-0.02, 1.02)
     axes[1].grid(alpha=0.25)
     axes[1].legend(frameon=False, fontsize=7)
     fig.text(
         0.5, 0.012,
-        "AI reference labels are the 400 AI-generated audit labels; they are not human/hand labels.",
+        "Human reference labels are 400 counts by one human annotator, blind to N (no second human annotator).",
         ha="center", va="bottom", fontsize=7, color="0.3",
     )
     fig.tight_layout(rect=(0, 0.055, 1, 1))
@@ -839,7 +839,7 @@ def main() -> None:
     ap.add_argument("--conf", type=float, default=0.25)
     ap.add_argument(
         "--labels", default="",
-        help="optional AI-generated audit reference labels CSV for the overlay "
+        help="optional human audit reference labels CSV for the overlay "
              "(the legacy CSV column human_count is the reference count)",
     )
     ap.add_argument("--boot", type=int, default=2000)
@@ -995,7 +995,7 @@ def main() -> None:
         )
         report["reference_labels"] = int(len(labels))
         report["reference_label_source"] = (
-            "AI-generated audit labels (the 400 labels are not human/hand labels)"
+            "human audit labels (400 counts by one human annotator, blind to N)"
         )
         report["reference_vs_judge_exact_agreement"] = agreement
         report["reference_vs_judge_labeled_images"] = int(len(merged))

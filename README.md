@@ -36,8 +36,9 @@ SD1.5 at 512 px covers all four arms; SDXL at 768 px covers the main arm at k = 
 
 Five templates (numeral, word, explicit, collection, casual) and three scenes (plain
 table, cluttered table, category-specific realistic location) are the direct response to
-the mid-course TA comment; so is the 400-image AI reference-label audit of the YOLO
-counter, stratified by requested count.
+the mid-course TA comment; so is the 400-image human-label audit of the YOLO counter,
+stratified by requested count. The layout arm uses a single row, not the grid named in the
+proposal, so a grid was not tested (`docs/deviations.md` D8).
 
 ## What came out
 
@@ -45,12 +46,12 @@ counter, stratified by requested count.
   560 SDXL images), the slope of E[count] on N is 0.89 [0.70, 1.10] on SD1.5 and 1.28
   [1.06, 1.53] on SDXL. H1 as
   stated (sublinear growth that saturates, slope well below 1) is not supported; SDXL
-  overshoots. The 400 AI reference labels tell a heavier high-N story: on the labelled
-  subset the reference slopes are 1.27 [0.97, 1.65] on SD1.5 and 1.48 [1.15, 1.94] on
+  overshoots. The 400 human labels tell a heavier high-N story: on the labelled
+  subset the human-label slopes are 1.24 [0.89, 1.73] on SD1.5 and 1.52 [1.16, 2.00] on
   SDXL, against detector subset slopes of 0.93 [0.67, 1.20] and 1.24 [1.00, 1.51]; the
-  paired label-minus-detector slope differences are +0.34 [0.07, 0.64] and +0.24
-  [0.03, 0.54]. At N = 10 on the labelled subset the reference means are 11.69 (SD1.5)
-  and 14.62 (SDXL) against detector means of 8.76 and 12.10. The SD1.5 reference slope
+  paired label-minus-detector slope differences are +0.31 [0.03, 0.68] and +0.28
+  [0.06, 0.58]. At N = 10 on the labelled subset the human means are 11.66 (SD1.5)
+  and 14.69 (SDXL) against detector means of 8.76 and 12.10. The SD1.5 reference slope
   interval includes 1, so we do not claim a universal "within 1.3 objects" or
   slope-below-1 story.
 - **The failure is dispersion (RQ2/RQ3).** Exact-count accuracy falls 0.61 -> 0.09 on
@@ -91,19 +92,21 @@ counter, stratified by requested count.
   accuracy, clutter removes about 2.6 at N = 8, and the row hint lowers N = 8 exactness
   by about 8 percentage points; all are exploratory.
 - **The detector drifts and the accuracy trend survives; the response curve is
-  detector-dependent (TA-1).** The 400 labels are AI reference labels (one AI annotator, blind to N, main
-  arm only), not human labels; there is no human validation, no inter-human kappa, and
-  the proposal's human-label/kappa >= 0.6/adjudication criterion was not met. YOLO exact
-  agreement with them is 0.50 [0.46, 0.55]; mean
-  signed bias grows from -0.14 objects at N = 2 to -2.72 at N = 10 (MAE 0.32 -> 3.55);
-  detector-reference Cohen's kappa is 0.57 [0.48, 0.65] and quadratic-weighted kappa 0.79
-  [0.71, 0.88]. The exact-accuracy N-trend has the same direction and an indistinguishable
-  slope under both instruments: judge -0.0605 [-0.0765, -0.0426] vs reference -0.0633
-  [-0.0779, -0.0486], difference +0.0028 [-0.0129, 0.0183] (includes 0). The response
-  curve is detector-dependent: reference slopes 1.27/1.48 against detector subset slopes
-  0.93/1.24 (full main-arm detector 0.89/1.28), paired differences +0.34/+0.24 with intervals
-  excluding 0 at 0.25 and 0.5. At 0.15 the response-curve difference interval includes 0
-  (+0.189 [-0.030, 0.419] on SD1.5, +0.115 [-0.069, 0.365] on SDXL), so the distortion is
+  detector-dependent (TA-1).** The 400 labels are human counts from one annotator, blind
+  to N, main arm only; there is no second human annotator and no inter-human kappa, so
+  the proposal's two-annotator/kappa >= 0.6/adjudication criterion is only partly met. An
+  earlier AI label set on the same images is kept for comparison (human vs AI exact
+  agreement 0.57, quadratic-weighted kappa 0.92). YOLO exact agreement with the human
+  labels is 0.56 [0.51, 0.61]; mean signed bias grows from -0.11 objects at N = 2 to
+  -2.74 at N = 10 (MAE 0.29 -> 3.33); detector-human Cohen's kappa is 0.61 [0.52, 0.69]
+  and quadratic-weighted kappa 0.74 [0.62, 0.87]. The exact-accuracy N-trend has the same
+  direction and an indistinguishable slope under both instruments: judge -0.0605
+  [-0.0765, -0.0426] vs human -0.0615 [-0.0756, -0.0461], difference +0.0009
+  [-0.0129, 0.0163] (includes 0). The response curve is detector-dependent: human slopes
+  1.24/1.52 against detector subset slopes 0.93/1.24 (full main-arm detector 0.89/1.28),
+  paired differences +0.31/+0.28 with intervals excluding 0 at 0.25 and 0.5. At 0.15 the
+  response-curve difference interval includes 0 (+0.165 [-0.068, 0.434] on SD1.5, +0.155
+  [-0.006, 0.374] on SDXL), so the distortion is
   robust at 0.25/0.5 but not at 0.15. Reliability and accuracy conclusions keep their
   direction at 0.15/0.25/0.5. The primary threshold 0.25 was chosen for the reported
   analyses, but it was not pre-registered (the proposal only promised two thresholds; see
@@ -115,8 +118,8 @@ counter, stratified by requested count.
 ## What was measured
 
 - **RQ1 response curve:** OLS slope of the prompt-mean count on N, with a prompt-cluster
-  bootstrap (2,000 resamples). We report it for the full main-arm YOLO counts and compare AI
-  reference labels with the detector on the same labelled images; the negative-binomial
+  bootstrap (2,000 resamples). We report it for the full main-arm YOLO counts and compare
+  the human labels with the detector on the same labelled images; the negative-binomial
   mixed model sketched in the proposal was not fitted (see `docs/deviations.md` D7).
 - **RQ2 variance decomposition:** ICC(1) of the count within prompt, per requested count
   and pooled, with prompt-cluster bootstrap intervals.
@@ -128,9 +131,9 @@ counter, stratified by requested count.
 - **RQ4 interventions:** paired contrasts for phrasing, scene and layout (SD1.5, N = 4/8
   only), pooled and per N, on exact rate and mean count, plus a post-hoc 2x decision
   rule and post-hoc joint effectiveness rule.
-- **The instrument:** 400 AI reference labels (200 per model, main arm only, deterministic
-  lowest seeds), detector agreement, bias, MAE and kappa by requested count, a
-  response-curve comparison, a sensitivity re-analysis of the accuracy trend, a crude
+- **The instrument:** 400 human labels from one annotator (200 per model, main arm only,
+  deterministic lowest seeds; earlier AI labels kept for comparison), detector agreement,
+  bias, MAE and kappa by requested count, a response-curve comparison, a sensitivity re-analysis of the accuracy trend, a crude
   first-order bias correction, and threshold sensitivity at 0.15/0.25/0.5.
 
 ## Reproducing
@@ -147,8 +150,8 @@ bash scripts/run_study.sh                  # generate -> judge -> analyses
 `source scripts/_env.sh` exports repo-local `HF_HOME`, `UV_CACHE_DIR` and `TMPDIR` and
 puts `.venv/bin` on `PATH`, so the `python` commands below work after it is sourced.
 
-Label workflow (the committed 400 AI reference labels and raw files are already in
-`results/labels/`):
+Label workflow (the committed 400 human labels, the earlier AI labels and their raw files
+are already in `results/labels/`):
 
 ```bash
 # Wait for a model's main arm, judge it, build its 200-image main-only
@@ -156,8 +159,16 @@ Label workflow (the committed 400 AI reference labels and raw files are already 
 bash scripts/prepare_labels.sh                 # SD1.5
 MODEL=sdxl bash scripts/prepare_labels.sh      # SDXL
 
-# Rebuild the committed labels.csv from the raw annotator outputs and their paired
-# per-model sample mappings (image_id is unique only inside one sample file):
+# Blind sheets for counting by hand (image id + category only, never N):
+python scripts/make_blind_sheets.py --sample results/labels/sample.csv \
+    --images results/study/images --out results/labels/sheets
+
+# Rebuild the committed human labels (the audit reference):
+python -m scripts.assemble_labels --raw results/labels/raw_H.csv \
+    --sample results/labels/sample.csv --annotator H --out results/labels/labels_human.csv
+
+# Rebuild the earlier AI labels (comparison only) from their paired per-model sample
+# mappings (image_id is unique only inside one sample file):
 python -m scripts.assemble_labels \
     --raw results/labels/raw_A.csv --sample results/labels/sample_sd15.csv \
     --raw results/labels/raw_B.csv --sample results/labels/sample_sdxl.csv \
@@ -183,16 +194,17 @@ Analyses, deck and tests:
 
 ```bash
 python -m countprobe.analyze_reliability --run results/study --conf 0.25 \
-    --labels results/labels/labels.csv
+    --labels results/labels/labels_human.csv
 python -m countprobe.analyze_interventions --run results/study --conf 0.25
-python -m countprobe.audit --labels results/labels/labels.csv \
+python -m countprobe.audit --labels results/labels/labels_human.csv \
     --judge results/study/yolo_counts.jsonl --conf 0.25 --out results/study/audit
-python scripts/threshold_sensitivity.py
+python scripts/threshold_sensitivity.py       # defaults to labels_human.csv
+python scripts/compare_annotators.py          # human vs AI labels -> audit/human_vs_ai.json
 python -m scripts.make_deck --run results/study --out assets/final_talk.pptx
 python -m unittest discover -s tests -p 'test_*.py'
 ```
 
-Manifests, detector counts, AI reference labels and sample mappings, analysis outputs and
+Manifests, detector counts, human and AI labels and sample mappings, analysis outputs and
 figures are versioned. The 2,800 PNGs (`results/study/images/`) are not; `.cache/` holds
 the Hugging Face weights and caches, and `yolo11x.pt` is downloaded separately. Blind
 label-sheet aliases (`results/labels/blind_images/`) and generated `sheet*.html` are
@@ -214,7 +226,7 @@ countprobe/
   analyze.py              exact-match, signed bias, p(k̂|N)
   analyze_reliability.py  response curve, ICC, reachability, matched-k, held-out success@k
   analyze_interventions.py paired contrasts, post-hoc joint rule and 2x decision table
-  audit.py                detector vs AI reference labels, response-curve comparison,
+  audit.py                detector vs human reference labels, response-curve comparison,
                           accuracy-trend sensitivity and bias correction
   label_tool.py           blind offline HTML labeling sheet + main-arm sampler
   contact_sheet.py        quick contact sheets
@@ -225,6 +237,8 @@ scripts/
   prepare_labels.sh       wait for a model's main arm, judge, sample and build sheets
   make_label_sample.py    committed audit sample (main-only, deterministic lowest seeds)
   make_label_sheets.py    blind contact sheets (hide N)
+  make_blind_sheets.py    blind 3x3 sheets used for the human labels (id + category only)
+  compare_annotators.py   human vs earlier AI labels -> results/study/audit/human_vs_ai.json
   assemble_labels.py      paired raw/sample -> labels.csv without column mismatches
   threshold_sensitivity.py  reliability/audit/intervention re-analysis at conf .15/.25/.5
   make_deck.py            builds assets/final_talk.pptx from the analysis outputs
@@ -235,26 +249,29 @@ results/study/
   reliability/            reliability.json, reliability_summary.csv, heldout_success.csv,
                           reachability_matched.csv, icc_by_n.csv + figures
   audit/                  audit.json, audit_by_n.csv, audit_by_category.csv,
-                          response_curve_by_n.csv + figures
+                          response_curve_by_n.csv, human_vs_ai.json + figures
   interventions/          interventions.json, interventions_by_arm.csv, decision_rule.md
                           + figures
   threshold_sensitivity.json
   manifest_*.jsonl, yolo_counts.jsonl
 results/labels/
-  sample.csv, sample_sd15.csv, sample_sdxl.csv, raw_A.csv, raw_B.csv, labels.csv
+  sample.csv, sample_sd15.csv, sample_sdxl.csv
+  raw_H.csv, labels_human.csv       human labels (audit reference)
+  raw_A.csv, raw_B.csv, labels.csv  earlier AI labels (comparison only)
 ```
 
 ## Honest constraints
 
 - One RTX 4060 Laptop (8 GB). SDXL is a cross-model check on the main arm only, at k = 8.
-- The 400 audit labels are **AI reference labels** produced by one AI annotator blind to
-  N, not human labels. There is no human validation, no inter-human kappa, no second
-  annotator and no adjudication; the proposal's criterion of at least 400 human labels
-  with kappa >= 0.6 and documented adjudication was **not met**. The reported kappa is
-  detector-reference agreement, not inter-annotator agreement. The labels are main-arm
+- The 400 audit labels are **human counts from one annotator** blind to N. There is no
+  second human annotator, no inter-human kappa and no adjudication, so the proposal's
+  criterion of at least 400 human labels with two annotators, kappa >= 0.6 and documented
+  adjudication is only **partly met**. An earlier AI label set on the same images is kept
+  for comparison, not as a second rater. The reported kappa is detector-human agreement,
+  not inter-annotator agreement. The labels are main-arm
   only (200 SD1.5 + 200 SDXL, 28-29 per N per model, 56-58 pooled per N), drawn as the
   deterministic lowest 2-3 seeds per prompt, not correctness-enriched and not the whole
-  bank, so they cannot validate RQ4, ICC or reachability. `label_tool.py` supports a future
+  bank, so they cannot validate RQ4, ICC or reachability. `label_tool.py` supports a second
   human pass, but its built-in `--from-run` sampler differs from the committed sample
   (`scripts/make_label_sample.py`; see `docs/deviations.md` D3).
 - RQ4 is SD1.5-only and covers only N = 4 and N = 8, using YOLO counts. Cells without

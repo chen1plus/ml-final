@@ -30,7 +30,7 @@ fi
     --out "$RUN/yolo_sdxl.jsonl" --weights yolo11x.pt --device cpu
 cat "$RUN/yolo_sd15.jsonl" "$RUN/yolo_sdxl.jsonl" > "$RUN/yolo_counts.jsonl"
 
-LABELS=${LABELS:-results/labels/labels.csv}
+LABELS=${LABELS:-results/labels/labels_human.csv}
 if [ -f "$LABELS" ]; then
   "$PY" -m countprobe.analyze_reliability --run "$RUN" --conf 0.25 --labels "$LABELS"
   "$PY" -m countprobe.audit --labels "$LABELS" --judge "$RUN/yolo_counts.jsonl" \

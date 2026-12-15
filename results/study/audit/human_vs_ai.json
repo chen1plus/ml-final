@@ -1,0 +1,118 @@
+{
+  "note": "human (annotator H) vs earlier AI-generated labels (annotator A) on the same images; this is not inter-human agreement",
+  "sources": {
+    "human": "results/labels/labels_human.csv",
+    "ai": "results/labels/labels.csv"
+  },
+  "overall": {
+    "n_images": 400,
+    "exact_agreement": 0.5725,
+    "within_one": 0.82,
+    "mean_abs_diff": 0.9625,
+    "mean_ai_minus_human": -0.0925,
+    "kappa_quadratic": 0.9235897657907268,
+    "human_mean": 6.88,
+    "ai_mean": 6.7875
+  },
+  "by_model": {
+    "sd15": {
+      "n_images": 200,
+      "exact_agreement": 0.55,
+      "within_one": 0.82,
+      "mean_abs_diff": 0.915,
+      "mean_ai_minus_human": -0.035,
+      "kappa_quadratic": 0.9446636665615674,
+      "human_mean": 6.555,
+      "ai_mean": 6.52
+    },
+    "sdxl": {
+      "n_images": 200,
+      "exact_agreement": 0.595,
+      "within_one": 0.82,
+      "mean_abs_diff": 1.01,
+      "mean_ai_minus_human": -0.15,
+      "kappa_quadratic": 0.9098911235146115,
+      "human_mean": 7.205,
+      "ai_mean": 7.055
+    }
+  },
+  "by_n": [
+    {
+      "n": 2,
+      "n_images": 56,
+      "exact_agreement": 0.8571428571428571,
+      "within_one": 1.0,
+      "mean_abs_diff": 0.14285714285714285,
+      "mean_ai_minus_human": 0.03571428571428571,
+      "kappa_quadratic": 0.9059218815623687,
+      "human_mean": 2.232142857142857,
+      "ai_mean": 2.267857142857143
+    },
+    {
+      "n": 3,
+      "n_images": 56,
+      "exact_agreement": 0.7142857142857143,
+      "within_one": 0.9285714285714286,
+      "mean_abs_diff": 0.35714285714285715,
+      "mean_ai_minus_human": 0.14285714285714285,
+      "kappa_quadratic": 0.9397247635888368,
+      "human_mean": 3.4464285714285716,
+      "ai_mean": 3.5892857142857144
+    },
+    {
+      "n": 4,
+      "n_images": 56,
+      "exact_agreement": 0.7857142857142857,
+      "within_one": 0.9107142857142857,
+      "mean_abs_diff": 0.5892857142857143,
+      "mean_ai_minus_human": -0.3392857142857143,
+      "kappa_quadratic": 0.8438252493980049,
+      "human_mean": 4.964285714285714,
+      "ai_mean": 4.625
+    },
+    {
+      "n": 5,
+      "n_images": 58,
+      "exact_agreement": 0.603448275862069,
+      "within_one": 0.8448275862068966,
+      "mean_abs_diff": 0.7068965517241379,
+      "mean_ai_minus_human": -0.08620689655172414,
+      "kappa_quadratic": 0.9113696484064001,
+      "human_mean": 5.844827586206897,
+      "ai_mean": 5.758620689655173
+    },
+    {
+      "n": 6,
+      "n_images": 58,
+      "exact_agreement": 0.41379310344827586,
+      "within_one": 0.7758620689655172,
+      "mean_abs_diff": 1.5517241379310345,
+      "mean_ai_minus_human": -0.3103448275862069,
+      "kappa_quadratic": 0.7560632022376789,
+      "human_mean": 7.706896551724138,
+      "ai_mean": 7.396551724137931
+    },
+    {
+      "n": 8,
+      "n_images": 58,
+      "exact_agreement": 0.3103448275862069,
+      "within_one": 0.7068965517241379,
+      "mean_abs_diff": 1.4137931034482758,
+      "mean_ai_minus_human": -0.06896551724137931,
+      "kappa_quadratic": 0.8903694568073355,
+      "human_mean": 10.448275862068966,
+      "ai_mean": 10.379310344827585
+    },
+    {
+      "n": 10,
+      "n_images": 58,
+      "exact_agreement": 0.3448275862068966,
+      "within_one": 0.5862068965517241,
+      "mean_abs_diff": 1.9137931034482758,
+      "mean_ai_minus_human": -0.017241379310344827,
+      "kappa_quadratic": 0.9484766250224049,
+      "human_mean": 13.172413793103448,
+      "ai_mean": 13.155172413793103
+    }
+  ]
+}

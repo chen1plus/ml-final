@@ -9,7 +9,7 @@ source scripts/_env.sh
 RUN=${RUN:-results/study}
 SD15_TOTAL=${SD15_TOTAL:-2240}
 SDXL_SEEDS=${SDXL_SEEDS:-8}
-LABELS=${LABELS:-results/labels/labels.csv}
+LABELS=${LABELS:-results/labels/labels_human.csv}
 
 echo "waiting for $SD15_TOTAL SD1.5 images ..."
 while [ "$(ls "$RUN/images/sd15" 2>/dev/null | wc -l)" -lt "$SD15_TOTAL" ]; do

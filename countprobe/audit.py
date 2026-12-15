@@ -1,18 +1,22 @@
-"""Detector calibration audit: YOLO counts against AI reference labels, stratified by N.
+"""Detector calibration audit: YOLO counts against human reference labels, stratified by N.
 
 The headline reliability numbers are measured with the automatic counter, so they
 inherit the counter's errors.  If the counter's own error grows with the requested
 count, then "accuracy falls as N grows" could be a detector artefact rather than a
 property of the generator.  This module calibrates the counter on the labelled audit
 sample (TA feedback: "report the count accuracy on the labelled images, stratified by
-requested count") and re-measures the trend with the AI reference labels.
+requested count") and re-measures the trend with the human reference labels.
 
-The labels are AI-generated reference counts.  The legacy CSV column ``human_count``
-and the legacy JSON keys ``human_*`` keep their names for backward compatibility, but
-every figure, docstring and note calls them "AI reference labels" or "reference labels".
+The primary reference is results/labels/labels_human.csv: 400 counts by one human
+annotator (annotator H), blind to N.  An earlier AI-generated label set on the same 400
+images (annotator A, results/labels/labels.csv) is kept for comparison; passing both
+files' rows in one CSV reports human-vs-AI agreement under `annotator_agreement`.
+The CSV column ``human_count`` and the JSON keys ``human_*`` hold the reference count
+whatever the annotator; figures and notes call it the "human reference labels" when
+the human file is used.
 
 Usage:
-  python -m countprobe.audit --labels results/labels/labels.csv \
+  python -m countprobe.audit --labels results/labels/labels_human.csv \
       --judge results/study/yolo_counts.jsonl --conf 0.25 --out results/study/audit
 
 Outputs (in --out):
@@ -23,7 +27,7 @@ Outputs (in --out):
   audit.json              every headline number plus the sensitivity verdict
   response_curve_by_n.csv per model x N detector/reference means, exact rates and
                           slopes on the labelled subset (also in audit.json)
-  judge_vs_human_by_n.png YOLO vs AI reference-label exact-count rate by N, with 95% CIs
+  judge_vs_human_by_n.png YOLO vs human reference-label exact-count rate by N, with 95% CIs
   judge_bias_by_n.png     signed bias (judge - reference) by N, with 95% CI
   agreement_by_n.png      exact agreement, Cohen's kappa, quadratic weighted kappa
 
@@ -525,7 +529,7 @@ def load_labels(path: Path) -> pd.DataFrame:
 
 
 def aggregate_labels(labels: pd.DataFrame) -> pd.DataFrame:
-    """One row per image: the mean AI reference count (rounded) across annotators."""
+    """One row per image: the mean reference count (rounded) across annotators."""
     agg = (
         labels.groupby("image", sort=False)
         .agg(
@@ -641,7 +645,7 @@ def join_verified(labels_agg: pd.DataFrame, judge: pd.DataFrame) -> pd.DataFrame
 
 
 def sensitivity(matched: pd.DataFrame, by_n: pd.DataFrame, n_boot: int, seed: int, flat_tol: float) -> dict:
-    """Does the N-trend of exact-count accuracy depend on who counts: YOLO or AI reference labels?
+    """Does the N-trend of exact-count accuracy depend on who counts: YOLO or the human reference labels?
 
     Both rates are on the same labeled images, per N, so the difference is paired.
     A bootstrapped slope (resampling (model, prompt_id) prompt clusters within each
@@ -767,7 +771,7 @@ def sensitivity(matched: pd.DataFrame, by_n: pd.DataFrame, n_boot: int, seed: in
 
 
 def response_curve(matched: pd.DataFrame, n_boot: int = 2000, seed: int = 0) -> dict:
-    """Detector vs AI-reference response curve on the labelled subset, by model.
+    """Detector vs human-reference response curve on the labelled subset, by model.
 
     For each model, computes the detector's mean count and the reference-label mean
     count at every requested N on the same labelled images, the OLS slope of each
@@ -870,7 +874,7 @@ def response_curve(matched: pd.DataFrame, n_boot: int = 2000, seed: int = 0) -> 
         }
     return {
         "note": (
-            "AI reference labels vs the YOLO detector on the same labelled images. "
+            "Human reference labels vs the YOLO detector on the same labelled images. "
             "Slopes are OLS slopes of the per-N mean count on N (each N weighted equally); "
             "the paired difference is label minus detector and its bootstrap resamples "
             "(model, prompt_id) prompt clusters within each N, keeping all images of a "
@@ -1010,12 +1014,12 @@ def _clean(ax, legend: bool = True) -> None:
 
 
 def plot_rates(by_n: pd.DataFrame, overall: dict, out: Path) -> None:
-    """YOLO vs AI reference-label exact-count rate by requested count, 95% CIs."""
+    """YOLO vs human reference-label exact-count rate by requested count, 95% CIs."""
     ns = by_n["n"].to_numpy(dtype=int)
     fig, ax = plt.subplots(figsize=(6.4, 4.4))
     series = (
         ("judge_exact", "judge_exact_lo", "judge_exact_hi", C_JUDGE, "o", "YOLO counter"),
-        ("human_exact", "human_exact_lo", "human_exact_hi", C_HUMAN, "s", "AI reference labels"),
+        ("human_exact", "human_exact_lo", "human_exact_hi", C_HUMAN, "s", "human reference labels"),
     )
     for col, lo_col, hi_col, colour, marker, label in series:
         y = by_n[col].to_numpy(dtype=float)
@@ -1042,7 +1046,7 @@ def plot_rates(by_n: pd.DataFrame, overall: dict, out: Path) -> None:
     ax.set(
         xlabel="requested count N",
         ylabel="exact-count rate (counted = requested)",
-        title="Exact-count accuracy: counter vs AI reference labels",
+        title="Exact-count accuracy: counter vs human reference labels",
     )
     _clean(ax)
     fig.tight_layout()
@@ -1076,7 +1080,7 @@ def plot_bias(by_n: pd.DataFrame, out: Path) -> None:
     ax.set(
         xlabel="requested count N",
         ylabel="signed bias (counted − reference)",
-        title="Counter bias against the AI reference count",
+        title="Counter bias against the human reference count",
     )
     _clean(ax)
     fig.tight_layout()
@@ -1152,7 +1156,7 @@ def _print_table(by_n: pd.DataFrame, overall: dict, correction: dict, agreement:
                  info: dict, sensitivity_result: dict,
                  response_curve_result: dict | None = None) -> None:
     print()
-    print(f"Detector calibration vs AI reference labels · conf={info['conf']:g} · "
+    print(f"Detector calibration vs human reference labels · conf={info['conf']:g} · "
           f"{info['matched_images']} labeled image(s) matched")
     if info["dropped_judge_rows_without_label"] or info["dropped_label_images_without_judge"]:
         print(f"  dropped: {info['dropped_judge_rows_without_label']} judge row(s) with no label, "
@@ -1250,9 +1254,9 @@ def _print_table(by_n: pd.DataFrame, overall: dict, correction: dict, agreement:
 
 def main() -> None:
     ap = argparse.ArgumentParser(
-        description="Calibrate YOLO counts against AI reference labels, by requested count."
+        description="Calibrate YOLO counts against human reference labels, by requested count."
     )
-    ap.add_argument("--labels", default="results/labels/labels.csv")
+    ap.add_argument("--labels", default="results/labels/labels_human.csv")
     ap.add_argument("--judge", default="results/study/yolo_counts.jsonl",
                     help="one yolo_counts.jsonl, or several separated by commas")
     ap.add_argument("--conf", type=float, default=0.25, help="confidence key to read from `pred` (0.15, 0.25, 0.5)")
@@ -1370,15 +1374,17 @@ def main() -> None:
         "bias_correction": correction,
         "figures": ["judge_vs_human_by_n.png", "judge_bias_by_n.png", "agreement_by_n.png"],
         "notes": [
-            "the labels are AI-generated reference counts; the legacy `human_count` column and "
-            "`human_*` JSON keys keep their names for backward compatibility",
+            "the reference labels are 400 counts by one human annotator (H), blind to N, on the "
+            "main-arm sample; there is no second human annotator, so no inter-human kappa; an "
+            "earlier AI-generated label set on the same images is kept in results/labels/labels.csv "
+            "for comparison only",
             "the reference count per image is the mean across annotators, rounded half up "
             "(stored in the legacy human_count column)",
             "strata are unweighted per-N rates; the trend slope is the OLS slope of rate on N",
             "per-N, overall and sensitivity CIs resample (model, prompt_id) prompt clusters with "
             "replacement within model x N strata (keeping every image of a selected prompt); "
             "the old image-level bootstrap ignored the 2-3 images shared by each prompt",
-            "response_curve reports the detector's per-N mean count and the AI reference-label "
+            "response_curve reports the detector's per-N mean count and the human reference-label "
             "mean on the same labelled images, their OLS slopes on N, and a paired cluster "
             "bootstrap CI for each slope and for label minus detector; slope is the OLS slope "
             "of the per-N mean count on N (each N weighted equally)",

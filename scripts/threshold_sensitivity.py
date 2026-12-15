@@ -6,7 +6,7 @@ Re-runs the study's main analyses at the three stored YOLO confidence thresholds
   * reliability: main-arm prompt-mean response slopes with prompt-cluster CIs, and
     reachability (overall and per N) from ``countprobe.analyze_reliability`` when its
     public functions are available, otherwise from manifest + YOLO JSON directly;
-  * audit: judge and AI-reference-label exact-count accuracy slopes by N, overall
+  * audit: judge and human-reference-label exact-count accuracy slopes by N, overall
     agreement, and the labelled-subset response-curve slopes from ``countprobe.audit``;
   * interventions: every paired intervention contrast (exact rate and mean count,
     pooled and per N) from ``countprobe.analyze_interventions``, plus the decision
@@ -382,7 +382,7 @@ def audit_block(run: Path, labels_path: Path, conf: float, n_boot: int, seed: in
     ]
     return {
         "source": "countprobe.audit",
-        "labels_are": "AI reference labels (legacy human_* JSON keys)",
+        "labels_are": "human reference labels (one annotator, blind to N)",
         "matched_images": int(len(matched)),
         "overall": overall,
         "sensitivity": sens,
@@ -535,7 +535,7 @@ def main() -> None:
         description="Re-run reliability, audit and intervention analyses at several YOLO confidences."
     )
     ap.add_argument("--run", default="results/study")
-    ap.add_argument("--labels", default="results/labels/labels.csv")
+    ap.add_argument("--labels", default="results/labels/labels_human.csv")
     ap.add_argument("--confs", default="0.15,0.25,0.5",
                     help="comma-separated confidence thresholds")
     ap.add_argument("--out", default="results/study/threshold_sensitivity.json")
@@ -558,8 +558,8 @@ def main() -> None:
             "interval": "95% percentile (prompt-cluster where the analysis resamples prompts)",
         },
         "notes": [
-            "the labels are AI-generated reference counts; legacy human_* keys in the audit "
-            "block keep their names for compatibility",
+            "the audit labels are 400 counts by one human annotator, blind to N "
+            "(results/labels/labels_human.csv)",
             "reliability uses countprobe.analyze_reliability public functions when available "
             "and otherwise falls back to manifest + YOLO JSON directly",
             "all intervention contrasts are exploratory; no multiplicity correction is applied",

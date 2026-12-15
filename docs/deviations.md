@@ -32,7 +32,7 @@ over all 8-seed subsets is 0.783 [0.712, 0.848], so SDXL is not worse at equal b
 The held-out success check exists only for SD1.5 (D9). The cross-model comparison is
 therefore about the response curve and the variance split, not about the interventions.
 
-## D2. One annotator, and that annotator is an AI assistant
+## D2. One human annotator (plus an earlier AI label set kept for comparison)
 
 **Planned:** 400 images labelled by two human annotators, 200 per model, Cohen's kappa between
 them, adjudication of disagreements; exact count plus instance-level error types
@@ -41,29 +41,42 @@ results reported under both the detector and the human labels, with human labels
 disagreements. Proposal success criterion: at least 400 human labels with kappa >= 0.6 and
 documented adjudication.
 
-**Done:** 400 images labelled by a single **AI annotator** (an AI assistant), blind to the
-requested count, with the labels used as **AI reference labels** for the detector audit
-(the legacy `human_count` CSV column and `human_*` JSON keys keep their names for backward
-compatibility; they do not mean human labels). There is **no human validation, no second
-human annotator, no adjudication, and no inter-human kappa**; the kappa reported by
-`countprobe/audit.py` is detector-reference agreement, not agreement between people.
-The proposal's **human-label / kappa >= 0.6 / adjudication success criterion was NOT met**.
-No instance-level error types were annotated, and labels were collected for the main arm
-only, so no all-headline label replication was done.
+**Done:** the 400 sampled images (D3) were counted by **one human annotator** (王品媛),
+blind to the requested count, on blind contact sheets that show only an image id and the
+category (`scripts/make_blind_sheets.py`; the sample order is shuffled, so N cannot be
+read from position). Raw counts are `results/labels/raw_H.csv`; the assembled reference
+file is `results/labels/labels_human.csv` (annotator `H`), and every audit number, the
+reliability overlay and the threshold-sensitivity audit block use it. Two counts entered
+as 3.5 (image ids 159 and 259) were recorded as 4. The ten images with the largest
+human/AI/detector disagreement were re-checked by the annotator and kept; several are
+blurry or merged renders where any count is uncertain.
 
-**Why:** no second human annotator was available for this run. The AI labels provide a
-reference that is not the detector, which is what the detector audit needs; producing
-invented human labels would have been worse than saying plainly that the annotator was an
-AI assistant.
+An earlier label set on the same 400 images, produced by a single **AI annotator** (an AI
+assistant) blind to N, is kept in `results/labels/labels.csv` (annotator `A`, raw files
+`raw_A.csv`/`raw_B.csv`) for comparison only. `scripts/compare_annotators.py` writes
+`results/study/audit/human_vs_ai.json`: human vs AI exact agreement 0.573, within one
+object 0.820, mean absolute difference 0.96, quadratic-weighted kappa 0.924, mean
+AI-minus-human -0.09 objects; exact agreement falls from 0.86 at N = 2 to 0.34 at N = 10.
+This is **human-vs-AI agreement, not inter-human agreement**.
+
+There is **no second human annotator, no adjudication and no inter-human kappa**; the kappa
+reported by `countprobe/audit.py` is detector-reference agreement. The proposal's success
+criterion is therefore **partly met**: 400 human labels exist, but the two-annotator /
+kappa >= 0.6 / adjudication part does not. No instance-level error types were annotated,
+and labels were collected for the main arm only, so no all-headline label replication was
+done.
+
+**Why:** the team labelled with one person in the time available; the AI pass had been
+run first, before the human labels existed, and is kept because comparing it with the
+human counts is informative about AI annotation, not because it is a second rater.
 
 **What it costs:** the audit can show *where* the detector drifts with the count, whether
-the exact-accuracy N-trend survives a non-detector reference, and that the response curve
-is detector-dependent. It cannot show that a human, or a second annotator, would agree,
-and it does not establish human ground truth. Because the labels are main-arm only, they
-cannot validate RQ4, ICC or reachability. `countprobe/label_tool.py` and
-`scripts/assemble_labels.py` support a future human pass under the same contract, but a
-human pass would need a new sample and would be a new analysis, not a validation of the
-current AI labels.
+the exact-accuracy N-trend survives a human reference, and that the response curve is
+detector-dependent. It cannot show that a second human would agree. The audit results
+barely move between the two label sets (detector-reference agreement 0.50 with the AI
+labels, 0.56 with the human labels; N = 10 reference means 11.69/14.62 with the AI labels,
+11.66/14.69 with the human labels), so no conclusion depends on which one is used.
+Because the labels are main-arm only, they cannot validate RQ4, ICC or reachability.
 
 ## D3. Audit sample composition
 
@@ -74,12 +87,14 @@ disagreement, labelled by two annotators with exact count plus instance-level er
 (numeral phrasing, plain scene, no layout), 28-29 images per requested count N **per
 model** (56-58 pooled per N). Within each N stratum, `scripts/make_label_sample.py`
 round-robins over the ten categories and picks the deterministic lowest 2-3 seeds per
-prompt (category x N), then shuffles the order with seed 0; `scripts/make_label_sheets.py`
-builds blind contact sheets that show only the image, category and image id. The sample is
+prompt (category x N), then shuffles the order with seed 0; `scripts/make_label_sheets.py` and
+`scripts/make_blind_sheets.py` build blind contact sheets that show only the image,
+category and image id (the human labels used the latter). The sample is
 **not proportional** to the bank (SD1.5 has 2,240 images and SDXL 560; their main arms
-have 1,120 and 560), **not correctness-enriched**, and **not the whole bank**. The raw
-files `raw_A.csv` (SD1.5) and `raw_B.csv` (SDXL) are assembled against the paired
-`sample_sd15.csv` and `sample_sdxl.csv` by `scripts/assemble_labels.py`.
+have 1,120 and 560), **not correctness-enriched**, and **not the whole bank**. The human
+raw file `raw_H.csv` is assembled against `sample.csv`; the AI raw files `raw_A.csv`
+(SD1.5) and `raw_B.csv` (SDXL) are assembled against the paired `sample_sd15.csv` and
+`sample_sdxl.csv` by `scripts/assemble_labels.py`.
 
 `countprobe.label_tool --from-run` implements a different main-arm sampler: it splits the
 total evenly across models and counts and prefers a half-and-half mix of YOLO-correct and
@@ -133,21 +148,21 @@ chosen for the reported analyses but was **not pre-registered**. After the
 final review, `scripts/threshold_sensitivity.py` was actually run at all three thresholds
 and writes `results/study/threshold_sensitivity.json`; it covers reliability slopes,
 audit accuracy and response-curve slopes, every intervention contrast and the decision
-rows. The 400-image audit uses one detector and AI reference labels on the main-arm
-subset, not all headlines under two judges.
+rows. The 400-image audit uses one detector and the human reference labels (D2) on the
+main-arm subset, not all headlines under two judges.
 
 - **Conf 0.15:** reliability slopes 1.016 [0.808, 1.248] (SD1.5) and 1.418 [1.157, 1.696]
-  (SDXL); audit judge-minus-reference accuracy slope difference +0.0063 [-0.0084, 0.0213]
-  (includes 0); response-curve label-minus-detector difference +0.189 [-0.030, 0.419]
-  (SD1.5) and +0.115 [-0.069, 0.365] (SDXL), both including 0; casual phrasing meets the
+  (SDXL); audit judge-minus-reference accuracy slope difference +0.0044 [-0.0083, 0.0179]
+  (includes 0); response-curve label-minus-detector difference +0.165 [-0.068, 0.434]
+  (SD1.5) and +0.155 [-0.006, 0.374] (SDXL), both including 0; casual phrasing meets the
   post-hoc joint effectiveness heuristic at this threshold only.
 - **Conf 0.25 (primary):** reliability slopes 0.89 [0.70, 1.10] and 1.28 [1.06, 1.53];
-  audit accuracy slope difference +0.0028 [-0.0129, 0.0183] (includes 0); response-curve
-  label-minus-detector difference +0.339 [0.071, 0.635] (SD1.5) and +0.238 [0.033, 0.543]
+  audit accuracy slope difference +0.0009 [-0.0129, 0.0163] (includes 0); response-curve
+  label-minus-detector difference +0.315 [0.027, 0.684] (SD1.5) and +0.278 [0.061, 0.584]
   (SDXL); no pooled level or per-N cell meets the joint intervention heuristic.
-- **Conf 0.5:** reliability slopes 0.695 and 1.067; audit accuracy slope difference +0.0026
-  [-0.0128, 0.0191] (includes 0); response-curve difference +0.515 [0.203, 0.923] (SD1.5)
-  and +0.463 [0.155, 0.910] (SDXL); no intervention meets the heuristic.
+- **Conf 0.5:** reliability slopes 0.695 and 1.067; audit accuracy slope difference +0.0007
+  [-0.0135, 0.0155] (includes 0); response-curve difference +0.491 [0.144, 0.989] (SD1.5)
+  and +0.503 [0.157, 0.962] (SDXL); no intervention meets the heuristic.
 
 **Why:** a single threshold would leave the detector's arbitrary cutoff unexamined. The
 proposal promised two thresholds without naming them; three are stored from one pass, and
@@ -160,7 +175,7 @@ label-minus-detector interval includes 0. Intervention effectiveness is not robu
 casual phrasing meets the post-hoc joint rule at 0.15 but not at 0.25 or 0.5. Causal
 wording should reflect that 0.25 is the primary threshold chosen for this analysis; it
 must not be called pre-registered. A single detector is still used, and the
-audit labels are AI reference labels, not human labels.
+audit labels come from a single human annotator.
 
 ## D6. Timeline, status and change log
 
@@ -175,8 +190,9 @@ extrapolated from the first-half success rate (D9); prompt-cluster bootstrap CIs
 audit (including the response-curve block), per-N ICC and reachability (D9); matched-k = 8
 reachability added for both models (D9); exact one-sided 95% Clopper-Pearson zero-success
 bounds replace the rule of three (17.1% for 0/16 and 31.2% for 0/8; D9); threshold
-sensitivity actually run at 0.15/0.25/0.5 (D5); AI reference-label terminology throughout
-with the proposal's human-label criterion recorded as unmet (D2); the sample composition
+sensitivity actually run at 0.15/0.25/0.5 (D5); the audit re-run on 400 human labels from
+one annotator, with the earlier AI labels kept for comparison and the proposal's
+two-annotator criterion recorded as partly met (D2); the sample composition
 corrected to main-only, 200 per model, deterministic lowest seeds, not
 correctness-enriched (D3); RQ4 restricted to SD1.5 at N = 4/8 and marked exploratory
 (D8); the 2x decision rule and joint effectiveness rule marked post-hoc heuristics with
@@ -204,13 +220,13 @@ reachable-versus-unreachable success@k split; overall sampled-k and the held-out
 are reported (D9). (4) There are no intercept or slope treatment contrasts; RQ4 contrasts
 are pooled and per-N differences in exact rate and mean count (D8). (5) The decision rule
 is a post-hoc 2x heuristic rather than an estimated k0 (D10). (6) No instance-level error
-anatomy was done; the AI labels are main-arm only. (7) Only the main-arm audit subset has
-AI reference labels; the headline full-bank results are detector-only.
+anatomy was done; the human labels are main-arm only. (7) Only the main-arm audit subset
+has human labels; the headline full-bank results are detector-only.
 
 **H1 wording:** the proposal defined H1 as sublinear growth that saturates, with a slope
 well below 1, not as slope = 0. The observed full main-arm detector slopes are 0.89
-[0.70, 1.10] on SD1.5 and 1.28 [1.06, 1.53] on SDXL, and the AI reference-label slopes on the labelled
-subset are 1.27 [0.97, 1.65] (SD1.5) and 1.48 [1.15, 1.94] (SDXL). H1's
+[0.70, 1.10] on SD1.5 and 1.28 [1.06, 1.53] on SDXL, and the human-label slopes on the
+labelled subset are 1.24 [0.89, 1.73] (SD1.5) and 1.52 [1.16, 2.00] (SDXL). H1's
 sublinear/saturating prediction is not supported; SDXL overshoots. The SD1.5
 reference-label interval includes 1, so "the model ignores the number" would also be a
 misreading of H1, and we do not claim a universal within-1.3-object result.
@@ -229,11 +245,16 @@ audit. Claims are narrowed accordingly.
 
 **Planned:** minimal-pair and layout arms for both models (8 seeds each), with paired
 contrasts on intercept and slope; RQ4 asks whether minimal prompt changes alter the
-intercept, the slope, or neither.
+intercept, the slope, or neither. The proposal and the proposal talk named the layout hint as a
+**grid** (for example "arranged in a 4×1 grid"), and the talk's decision rule offered
+"retry, rephrase, or use a grid".
 
 **Done:** the phrasing (4 extra templates), scene (2 extra levels) and layout (single row)
 arms were generated and judged for **SD1.5 only**, and only at **N in {4, 8}**; SDXL has
-the main arm only. All intervention outcomes use YOLO counts. `countprobe/analyze_interventions.py`
+the main arm only. The layout arm uses "arranged in a single row" instead of a
+grid, so **no grid prompt was tested**; the single-row result (section 5 of the report)
+says nothing about whether a grid helps, and the final decision rule therefore offers
+retry or a scene/phrasing change, not a grid. All intervention outcomes use YOLO counts. `countprobe/analyze_interventions.py`
 computes pooled and per-N paired contrasts in exact rate, mean count and images per
 success against the numeral/plain/no-layout reference cell, paired on category x N with
 a 95% prompt-cluster bootstrap. The effectiveness rule is a **post-hoc heuristic** chosen
@@ -247,7 +268,7 @@ cell are marked `tested=false` / `not tested` in `decision_rule.md` and
 levels; the main arm took priority, and the contrast step compares the arms that exist.
 
 **What it costs:** RQ4 findings are conditional on SD1.5, N = 4/8 and YOLO counts; they
-cannot be generalised to SDXL, to other requested counts, or to AI reference labels. The
+cannot be generalised to SDXL, to other requested counts, or to the human labels. The
 proposal's intercept/slope test is not performed. No pooled level or per-N cell meets the
 joint effectiveness heuristic at the primary threshold 0.25; casual phrasing meets it at
 0.15 but not at 0.25 or 0.5, so no intervention is claimed to be robustly effective.
@@ -286,7 +307,7 @@ bounds are more accurate than the rule of three and were used in the figures and
 **What it costs:** there is no held-out check for SDXL and no reachable/unreachable
 success@k split. Held-out success@k is a split-sample quantity, not a prospective
 prediction, and 0/16 or 0/8 remains a bound rather than proof of impossibility.
-Reachability is detector-only; the main-arm AI label subset does not validate it.
+Reachability is detector-only; the main-arm human label subset does not validate it.
 
 ## D10. Decision rule, effectiveness rule and cost claims
 
