@@ -9,9 +9,10 @@ the three intervention arms answer the mid-course TA feedback and RQ4.
   layout    10 categories x {4,8} x numeral x plain + "single row"  k = 8
 
 The reference cell (numeral, plain, N in {4,8}) is already covered by `main` at k = 16,
-so the intervention arms only add the cells they are about: 2,240 unique images per
-model, 4,480 for SD1.5 + SDXL.  A prompt that appears in two arms is generated once,
-with the larger k.
+so the intervention arms only add the cells they are about.  Study coverage is
+2,240 images on SD1.5 (all four arms: 1,120 main + 640 phrasing + 320 scene + 160
+layout) and 560 images on SDXL (main arm only, k = 8), 2,800 images in total.  A
+prompt that appears in two arms is generated once, with the larger k.
 """
 
 from __future__ import annotations

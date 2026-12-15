@@ -1,13 +1,19 @@
-torch
-torchvision
-diffusers
-transformers
-accelerate
-safetensors
-ultralytics
-pillow
-pandas
-matplotlib
-numpy
-scipy
-statsmodels
+# Direct dependencies, pinned to the versions used for the final study and its
+# analyses (tested Python 3.11 venv, 2026-12-15). Transitive packages and the
+# platform-specific PyTorch CUDA wheels are left to the resolver/installer.
+# Install with: uv pip install --python .venv/bin/python -r requirements.txt
+torch==2.15.0
+torchvision==0.29.2
+diffusers==0.43.0
+transformers==5.25.0
+accelerate==1.16.0
+safetensors==0.8.0
+ultralytics==8.4.225
+pillow==13.0.0
+pandas==3.1.2
+matplotlib==3.11.2
+numpy==2.4.6
+scipy==1.17.1
+statsmodels==0.15.0
+python-pptx==1.0.2
+huggingface_hub==2.5.0
