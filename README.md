@@ -201,6 +201,7 @@ python -m countprobe.audit --labels results/labels/labels_human.csv \
 python scripts/threshold_sensitivity.py       # defaults to labels_human.csv
 python scripts/compare_annotators.py          # human vs AI labels -> audit/human_vs_ai.json
 python -m scripts.make_deck --run results/study --out assets/final_talk.pptx
+python -m scripts.make_deck --run results/study --lang zh --out assets/final_talk_zh.pptx
 python -m unittest discover -s tests -p 'test_*.py'
 ```
 
