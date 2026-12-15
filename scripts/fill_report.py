@@ -1,228 +1,136 @@
-"""Fill the numeric placeholders in docs/final_report.md from the analysis outputs.
+"""Copy the analysis figures into docs/figures and verify the report's figure links.
 
-The report is written by hand; the numbers in it are generated. This keeps the two in
-sync without copy-paste: re-run it after any analysis and every figure, interval and
-count in the prose is refreshed from `results/study/**/*.json` and the CSVs beside them.
+The prose and the numbers in ``docs/final_report.md`` are written manually and were
+checked against the versioned JSON/CSV artifacts.  This helper does **not** fill numeric
+placeholders, edit intervals or rewrite the report text (the historical script name is
+kept for compatibility).  It:
 
-  python -m scripts.fill_report --run results/study
+  * copies the figures written by the three analyses from ``results/study/`` into
+    ``docs/figures/`` so the images the report links to stay current;
+  * checks that every required analysis artifact exists under the run directory;
+  * checks that every image linked by the report resolves to a file.
+
+Run it after regenerating figures:
+
+  python -m scripts.fill_report --run results/study --report docs/final_report.md
 """
 
 from __future__ import annotations
 
 import argparse
-import json
+import re
 import shutil
 from pathlib import Path
 
-import numpy as np
-import pandas as pd
-
 REPORT = Path("docs/final_report.md")
 FIGDIR = Path("docs/figures")
+ANALYSIS_DIRS = ("reliability", "interventions", "audit")
+
+# Figures produced by the analyses and copied into docs/figures/.
+FIGURES = (
+    "response_curve.png",
+    "icc_by_n.png",
+    "reachability.png",
+    "success_at_k.png",
+    "human_overlay.png",
+    "judge_vs_human_by_n.png",
+    "judge_bias_by_n.png",
+    "agreement_by_n.png",
+    "interventions_exact_rate.png",
+    "interventions_mean_count.png",
+    "scene_effect.png",
+    "cost_of_remedies.png",
+)
+
+# Versioned text artifacts the report's numbers are checked against.
+ARTIFACTS = (
+    "reliability/reliability.json",
+    "reliability/reliability_summary.csv",
+    "reliability/heldout_success.csv",
+    "reliability/reachability_matched.csv",
+    "reliability/icc_by_n.csv",
+    "audit/audit.json",
+    "audit/audit_by_n.csv",
+    "audit/response_curve_by_n.csv",
+    "interventions/interventions.json",
+    "interventions/decision_rule.md",
+    "threshold_sensitivity.json",
+)
+
+IMAGE_LINK = re.compile(r"!\[[^\]]*\]\(([^)]+)\)")
 
 
-def fig(run: Path, name: str) -> None:
-    for sub in ("reliability", "interventions", "audit"):
-        src = run / sub / name
-        if src.exists():
-            FIGDIR.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, FIGDIR / name)
-            return
+def copy_figures(run: Path, figdir: Path) -> tuple[list[str], list[str]]:
+    """Copy the analysis figures into figdir; return (copied, missing sources)."""
+    copied: list[str] = []
+    missing: list[str] = []
+    figdir.mkdir(parents=True, exist_ok=True)
+    for name in FIGURES:
+        for sub in ANALYSIS_DIRS:
+            src = run / sub / name
+            if src.exists():
+                shutil.copy2(src, figdir / name)
+                copied.append(name)
+                break
+        else:
+            missing.append(name)
+    return copied, missing
 
 
-def md_table(df: pd.DataFrame) -> str:
-    cols = list(df.columns)
-    head = "| " + " | ".join(cols) + " |\n|" + "|".join("---" for _ in cols) + "|\n"
-    body = "".join(
-        "| " + " | ".join(str(v) for v in row) + " |\n" for row in df.itertuples(index=False)
+def check_artifacts(run: Path) -> list[str]:
+    """Return the required artifacts that are absent under run."""
+    return [rel for rel in ARTIFACTS if not (run / rel).exists()]
+
+
+def check_links(report: Path) -> tuple[list[str], list[str]]:
+    """Return (image links in the report, links whose target does not exist)."""
+    text = report.read_text()
+    links = IMAGE_LINK.findall(text)
+    broken: list[str] = []
+    for link in links:
+        if link.startswith(("http://", "https://")):
+            continue
+        if not (report.parent / link).exists():
+            broken.append(link)
+    return links, broken
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(
+        description="Copy analysis figures to docs/figures and verify report links. "
+                    "The report itself is never modified."
     )
-    return head + body
+    ap.add_argument("--run", default="results/study", help="study output directory")
+    ap.add_argument("--report", default=str(REPORT), help="markdown report to check")
+    ap.add_argument("--figdir", default="", help="figure directory (default: <report dir>/figures)")
+    args = ap.parse_args(argv)
 
-
-def f(x, nd: int = 2) -> str:
-    return f"{x:.{nd}f}"
-
-
-def audit_block(run: Path) -> dict:
-    path = run / "audit" / "audit.json"
-    if not path.exists():
-        return {}
-    d = json.loads(path.read_text())
-    by_n = pd.read_csv(run / "audit" / "audit_by_n.csv")
-    tbl = pd.DataFrame(
-        {
-            "N": by_n["n"].astype(int),
-            "images": by_n["n_images"].astype(int),
-            "agreement": by_n["agree_exact"].map(lambda v: f(v)),
-            "YOLO exact": by_n["judge_exact"].map(lambda v: f(v)),
-            "human exact": by_n["human_exact"].map(lambda v: f(v)),
-            "bias": by_n["bias"].map(lambda v: f(v, 2)),
-            "MAE": by_n["mae"].map(lambda v: f(v, 2)),
-            "κ": by_n["kappa"].map(lambda v: f(v, 2)),
-            "weighted κ": by_n["wkappa"].map(lambda v: f(v, 2)),
-        }
-    )
-    ov = d["overall"]
-    sens = d["sensitivity"]
-    lo = by_n.iloc[0]
-    hi = by_n.iloc[-1]
-    return {
-        "AUDIT_TABLE": md_table(tbl),
-        "N2_BIAS": f"{lo['bias']:+.2f}",
-        "N2_AGREE": f"{lo['agree_exact']:.2f}",
-        "N10_BIAS": f"{hi['bias']:+.2f}",
-        "N10_MAE": f"{hi['mae']:.2f}",
-        "N10_AGREE": f"{hi['agree_exact']:.2f}",
-        "PAIRED_DIFF": f(ov["paired_diff"]),
-        "PAIRED_DIFF_CI": f"[{f(ov['paired_diff_lo'])}, {f(ov['paired_diff_hi'])}]",
-        "SLOPE_JUDGE": f(sens["slope_judge"]["slope"], 4),
-        "SLOPE_HUMAN": f(sens["slope_human"]["slope"], 4),
-        "SLOPE_DIFF": f"[{f(sens['slope_difference']['lo'], 4)}, {f(sens['slope_difference']['hi'], 4)}]",
-        "AGREE": f(ov["agree_exact"]),
-        "AGREE_CI": f"[{f(ov['agree_exact_lo'])}, {f(ov['agree_exact_hi'])}]",
-        "KAPPA": f(ov["kappa"]),
-        "KAPPA_CI": f"[{f(ov['kappa_lo'])}, {f(ov['kappa_hi'])}]",
-        "WKAPPA": f(ov["wkappa"]),
-        "AUDIT_IMAGES": str(int(ov["n_images"])),
-    }
-
-
-def human_means(run: Path, labels: Path) -> dict:
-    if not labels.exists():
-        return {}
-    lab = pd.read_csv(labels)
-    judge_path = run / "yolo_counts.jsonl"
-    if not judge_path.exists():
-        return {}
-    j = pd.read_json(judge_path, lines=True)
-    conf = "0.25"
-    j["pred"] = j["pred"].apply(lambda d: int(d[conf]))
-    m = lab.merge(j[["image", "pred"]], on="image")
-    if not len(m):
-        return {}
-    g = m.groupby("n").agg(human=("human_count", "mean"), judge=("pred", "mean"))
-    xs = g.index.to_numpy(float)
-    out = {
-        "HUMAN_MEAN_10": f(g.loc[g.index.max(), "human"]),
-        "JUDGE_MEAN_10": f(g.loc[g.index.max(), "judge"]),
-        "HUMAN_SLOPE": f(float(np.polyfit(xs, g["human"].to_numpy(float), 1)[0]), 2),
-        "JUDGE_SLOPE": f(float(np.polyfit(xs, g["judge"].to_numpy(float), 1)[0]), 2),
-    }
-    return out
-
-
-
-def interventions_block(run: Path) -> dict:
-    path = run / "interventions" / "interventions.json"
-    if not path.exists():
-        return {}
-    d = json.loads(path.read_text())
-    rows = []
-    for family in ("phrasing", "scene", "layout"):
-        block = d.get("families", {}).get(family, {}).get("models", {})
-        for model, mb in block.items():
-            for level, lb in mb.get("levels", {}).items():
-                pooled = {
-                    "exact_rate": lb.get("exact_rate", {}),
-                    "mean_count": lb.get("mean_count", {}),
-                    "effective": lb.get("effective", False),
-                }
-                cells = [("pooled", pooled)] + sorted(
-                    lb.get("per_n", {}).items(), key=lambda kv: int(kv[0])
-                )
-                for n, cell in cells:
-                    e, c = cell["exact_rate"], cell["mean_count"]
-                    rows.append(
-                        {
-                            "family": family,
-                            "level": level,
-                            "N": n if n == "pooled" else int(n),
-                            "exact Δ": f"{e['difference']:+.3f} [{e['lo']:+.3f}, {e['hi']:+.3f}]",
-                            "count Δ": f"{c['difference']:+.2f} [{c['lo']:+.2f}, {c['hi']:+.2f}]",
-                            "detectable": "yes" if cell.get("effective") else "no",
-                        }
-                    )
-    table = md_table(pd.DataFrame(rows)) if rows else ""
-    out = {"INTERVENTIONS_TABLE": table}
-
-    rule = run / "interventions" / "decision_rule.md"
-    if rule.exists():
-        lines = [ln for ln in rule.read_text().splitlines() if ln.startswith("|")]
-        out["DECISION_TABLE"] = "\n".join(lines) if lines else ""
-    return out
-
-
-def abstract_block(run: Path) -> str:
-    """A short results paragraph for the abstract, from the analysis outputs."""
-    rel_path = run / "reliability" / "reliability.json"
-    if not rel_path.exists():
-        return ""
-    rel = json.loads(rel_path.read_text())
-    slopes = {m: s["slope"] for m, s in rel.get("slopes", {}).items()}
-    reach = rel.get("reachable_overall", {})
-    icc_path = run / "reliability" / "icc_by_n.csv"
-    icc_note = ""
-    if icc_path.exists():
-        icc = pd.read_csv(icc_path)
-        if len(icc):
-            parts = []
-            for model, g in icc.groupby("model"):
-                parts.append(f"{model} {g['icc'].min():.2f} to {g['icc'].max():.2f}")
-            icc_note = (" within-count ICC is " + "; ".join(parts)
-                        + ", so SD1.5's error turns partly structural at N = 6-8 while SDXL's "
-                          "stays seed-level")
-    unreach = rel.get("unreachable_share_by_n", {})
-    worst = max((max(cells.values()) for cells in unreach.values()), default=float("nan"))
-    bits = []
-    for model in sorted(slopes):
-        bits.append(
-            f"{model}: response slope {slopes[model]:.2f}, reachability "
-            f"{reach.get(model, float('nan')):.2f}"
-        )
-    return (
-        "**Headline numbers.** " + "; ".join(bits) + "."
-        + icc_note
-        + ". The number is read far better than the proposal assumed: SD1.5's slope is close to "
-        "1 and SDXL's exceeds it, so the accuracy failure is dispersion rather than a missing "
-        f"number, and up to {worst:.0%} of prompts at some requested count never succeed at all. "
-        "The detector drifts with the count but does not explain the accuracy trend."
-    )
-
-
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--run", default="results/study")
-    ap.add_argument("--report", default=str(REPORT))
-    ap.add_argument("--labels", default="results/labels/labels.csv")
-    args = ap.parse_args()
     run = Path(args.run)
+    report = Path(args.report)
+    figdir = Path(args.figdir) if args.figdir else report.parent / "figures"
 
-    text = Path(args.report).read_text()
-    values: dict[str, str] = {}
-    values.update(audit_block(run))
-    values.update(interventions_block(run))
-    values.update(human_means(run, Path(args.labels)))
-    abstract = abstract_block(run)
-    if abstract:
-        values["ABSTRACT_RESULTS"] = abstract
+    missing_artifacts = check_artifacts(run)
+    copied, missing_sources = copy_figures(run, figdir)
+    links, broken = check_links(report)
 
-    for key, val in values.items():
-        text = text.replace("{{" + key + "}}", val)
+    print(f"copied {len(copied)} figure(s) -> {figdir}")
+    if missing_sources:
+        print("figure source(s) not found under the run directory:")
+        for name in missing_sources:
+            print(f"  - {name}")
+    if missing_artifacts:
+        print("required artifact(s) not found under the run directory:")
+        for rel in missing_artifacts:
+            print(f"  - {rel}")
+    print(f"checked {len(links)} image link(s) in {report}; {len(broken)} broken")
+    for link in broken:
+        print(f"  - {link}")
+    if "{{" in report.read_text():
+        print("warning: the report still contains '{{...}}' placeholder markers; this script does not fill them")
+    print("report text was not modified")
 
-    # Figures referenced by the report.
-    for name in (
-        "response_curve.png", "icc_by_n.png", "reachability.png", "success_at_k.png",
-        "human_overlay.png", "judge_vs_human_by_n.png", "judge_bias_by_n.png",
-        "agreement_by_n.png", "interventions_exact_rate.png", "scene_effect.png",
-        "cost_of_remedies.png", "interventions_mean_count.png",
-    ):
-        fig(run, name)
-
-    Path(args.report).write_text(text)
-    left = [line for line in text.splitlines() if "{{" in line]
-    print(f"filled {len(values)} placeholders; {len(left)} placeholder line(s) remain")
-    for line in left:
-        print("  " + line.strip())
+    if broken or missing_artifacts:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

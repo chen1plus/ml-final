@@ -1,64 +1,101 @@
 # Prompt or Dice Roll? Decomposing Object-Count Failures in Text-to-Image Models
 
 **Course:** I2ML 2026, Term Project (Investigation Track)
-**Report date:** 2026-12-03
+**Team:** Team 22 — 王品媛、黃羿慈、陳弈嘉、謝承軒
+**Report date:** 2026-12-15
 **Proposal:** `docs/proposal.md` (submitted 2026-11-03), talk deck `assets/proposal_talk_v2.pptx`
-**Artifacts:** image bank manifests, detector counts, human labels and every figure in this
-report are produced by the scripts listed in section 10; the deck is `assets/final_talk.pptx`.
+**Artifacts:** image bank manifests, detector counts, AI-assisted reference labels and every
+figure in this report are produced by the scripts listed in section 10; the deck is
+`assets/final_talk.pptx`. The prose and numbers here were checked manually against the
+versioned JSON/CSV artifacts; `scripts/fill_report.py` copies figures and verifies that
+every figure link resolves, and does not rewrite the report.
 
 ---
 
 ## Abstract
 
 Counting is one of the weakest skills of text-to-image models, and existing benchmarks
-report only *how often* the count is wrong. This project asks a different question: when
-the count is wrong, is the failure a property of the **prompt** or of the **seed**? For
-ten COCO object categories, seven requested counts and a fixed set of seeds per prompt
-(sixteen on SD1.5, eight on SDXL) we
-measure the number-response curve, decompose the count variance into between-prompt and
-within-prompt components, and compute per-prompt reachability and success@k. We then test
-three prompt-side interventions (phrasing template, scene complexity, spatial layout) and
-calibrate the automatic counter against hand counts stratified by requested count, which
-was the mid-course TA's main concern.
+report mainly *how often* a prompt fails. This project asks a different question: when the
+count is wrong, is the failure a property of the **prompt** or of the **seed**? For ten COCO
+object categories, seven requested counts and a fixed set of seeds per prompt (sixteen on
+SD1.5, eight on SDXL) we measure number-response curves, decompose count variance into
+between-prompt and within-prompt components, and compute reachability and success@k. We
+test three prompt-side interventions (phrasing, scene complexity, layout) on SD1.5 at
+N = 4 and N = 8, and we audit the automatic counter against 400 AI-generated reference
+labels, blind to N. The 400 labels were produced by a single AI annotator; they are
+AI-assisted reference counts, not human annotations from a person. There was no human
+annotator validation and no inter-human kappa, and the proposal's human-label / κ ≥ 0.6 /
+adjudication criterion was **not met**. Legacy field names in the artifact CSVs/JSON are
+compatibility names only; they are not a claim of human annotation.
 
-**Headline numbers.** SD1.5 reads the number almost one-to-one (response slope 0.89,
-95% CI 0.70-1.10); SDXL overshoots it (1.28, CI 1.06-1.53). Exact-count accuracy falls
-from 0.61 to 0.09 on SD1.5 and from 0.74 to 0.12 on SDXL as the request grows from 2 to
-10, while the mean image is within 1.3 objects of the request: the failure is dispersion,
-not a missing number. Within a count, 0.03-0.33 of the count variance is between prompts
-on SD1.5 (near zero on SDXL), rising at N = 6-8, where 20% of SD1.5 prompts and 40% of
-SDXL prompts never succeed in the sampled seeds. The detector does drift with the count
-(bias -0.14 objects at N = 2 to -2.72 at N = 10), but the accuracy trend is the same
-under hand counting, so the drift does not explain it; the response curve at high N is the
-one conclusion the detector does distort.
+**Headline numbers.** On the full main-arm bank, YOLO counts give response slopes of
+0.89 (95% CI 0.70–1.10) on SD1.5 and 1.28 (1.06–1.53) on SDXL. On the audited main-arm
+subset (200 images per model) the AI reference labels rise faster than the detector:
+SD1.5 reference slope 1.27 (0.97–1.65) against the detector's 0.93 (0.67–1.20), a
+label-minus-detector difference of +0.34 (0.07–0.64); SDXL reference 1.48 (1.15–1.94)
+against 1.24 (1.00–1.51), difference +0.24 (0.03–0.54). The SD1.5 reference slope CI
+includes 1, so we do not claim significant overshoot there; the detector understates the
+slope, and "the mean is within 1.3 objects of the request" at N = 10 is a YOLO/SD1.5
+statement only. Exact-count accuracy falls with N: 0.61 to 0.09 on SD1.5 and 0.74 to
+0.12 on SDXL (YOLO, main arm). Pooled between-prompt ICC is 0.49 (0.40–0.57) on SD1.5
+and 0.42 (0.28–0.57) on SDXL, but pooling is inflated by the N trend; within-count ICC
+point estimates are mostly small, and none of the SDXL per-N estimates is distinguishable
+from 0. In the sampled seeds, 91.4% (82.5–96.0) of SD1.5 prompts are reachable at
+k = 16 and 82.9% (72.4–89.9) of SDXL prompts at k = 8; at a matched k = 8 budget both
+are 82.9% (72.4–89.9). Held-out success@8 on SD1.5 (SDXL has no 8/8 split) is 1.00 at
+N = 2, 0.40 at N = 8 and 0.50 at N = 10. The 400 reference labels agree exactly with the
+detector on 0.50 of images (0.46–0.55), the detector bias is −0.77 objects (−1.15 to
+−0.45), and the judge-minus-reference exact-rate slope difference is +0.003
+(−0.013 to 0.018), so the accuracy trend survives the audit while the response-curve
+slope is instrument-sensitive.
+
+**Interventions and rule.** Prompt-side remedies were tested only on SD1.5 at N = 4 and
+N = 8. All 21 contrasts are exploratory, no multiplicity correction is applied, and at
+the primary confidence threshold none meets our post-hoc joint effectiveness heuristic
+(both exact-rate and mean-count CIs excluding 0). Explicit "exactly N" phrasing raises the
+count and a cluttered scene lowers it, but neither moves exact rate detectably; casual
+phrasing meets the joint heuristic only at confidence 0.15, not at 0.25 or 0.5, so it is
+not robust. The 2× remedy rule and the joint effectiveness rule are post-hoc heuristics,
+not requirements of the original proposal. A 0/16 prompt has an exact one-sided 95%
+Clopper-Pearson upper confidence bound of 17.1% on its per-prompt per-seed success
+probability (31.2% for 0/8); that is not a hard bound and not proof of impossibility.
 
 ---
 
 ## 1. What is already known, and what is missing
 
-The descriptive facts are not in dispute. T2ICountBench (Guo et al., 2026) finds that no
-model exceeds 43% exact-count accuracy over 1-15 objects; GenEval 2 (Kamath et al., 2025)
-finds counting is the weakest skill even for the strongest models (~70% for Gemini 2.5
-Flash Image, 28.7% for SDXL); NumBench (Wadhwa et al., 2026) scores 640,000 prompts once
-each and shows the requested count dominates every other factor.
+The descriptive facts are not in dispute. GenEval 2 (Kamath et al., 2025) finds counting
+is the weakest skill even for the strongest models (~70% for Gemini 2.5 Flash Image,
+28.7% for SDXL). T2ICountBench (Guo et al., 2026) evaluates counting over 1–15 objects by
+drawing **four images per prompt** and scoring a prompt as successful if **at least one of
+the four** has the exact count; its best model reaches 43% under this lenient
+any-one-of-four protocol. That 43% is a prompt-level success rate under a four-sample
+budget, not per-image exact-count accuracy. NumBench (Wadhwa et al., 2026) scores 640,000
+prompts once each and shows that the requested count dominates every other factor.
 
-All of these designs sample **one image per prompt** and report an accuracy. That
-measurement cannot separate two worlds that need opposite advice:
+These benchmarks report prompt-level accuracies or success rates under small fixed
+sampling budgets. Even when a benchmark draws several images per prompt, as
+T2ICountBench does, it collapses them into a single prompt-level score; the other designs
+above either sample once or aggregate over the seeds they drew. None reports the
+**prompt × seed distribution**: how many of a fixed prompt's seeds succeed, what share of
+count variance is between prompts rather than between seeds of the same prompt, or which
+prompts never succeed within a budget. A prompt-level score cannot separate two worlds
+that need opposite advice:
 
 - the model *can* draw six apples and this seed drew five, so retrying helps, or
-- the model never draws six apples for this prompt, so retrying is wasted compute and the
-  prompt has to be restructured.
+- the model never draws six apples for this prompt within a practical number of tries, so
+  resampling spends compute on a prompt that needs restructuring.
 
-Separating them requires repeated sampling of the **same** prompt, which none of the
-benchmarks above does. Three measurements follow directly, and each is a research
-question of the proposal:
+Separating them requires repeated sampling of the **same** prompt and a look at the
+distribution, not only a success indicator. Three measurements follow directly, and each
+is a research question of the proposal:
 
 | RQ | Question | Quantity |
 |---|---|---|
-| RQ1 | Does the generated count track the requested number, and does it differ by model? | slope of E[k\u0302 \| N] |
-| RQ2 | Is the error structural or lottery? | ICC = between-prompt variance / total |
-| RQ3 | Which prompts never succeed, and what does resampling buy? | reachability, success@k, images per success |
-| RQ4 | Do prompt-side changes move the count? | phrasing, scene, layout contrasts |
+| RQ1 | Does the generated count track the requested number, and does it differ by model? | slope of mean counted objects on N, from the full bank and from the audited subset under both instruments |
+| RQ2 | Is the error structural or lottery? | ICC = between-prompt variance / total, within each N, with prompt-cluster CIs |
+| RQ3 | Which prompts never succeed, and what does resampling buy? | reachability at the sampled budget and at matched k = 8, held-out success@k, marginal images per success |
+| RQ4 | Do prompt-side changes move the count? | paired phrasing, scene and layout contrasts (SD1.5, N = 4 and N = 8 only) |
 
 ---
 
@@ -69,75 +106,110 @@ question of the proposal:
 Four arms, one image bank (`countprobe/design.py`). The reference cell is the numeral
 template, a plain white table and no layout instruction.
 
-| Arm | Prompts | Seeds | Images per model | Question |
-|---|---|---|---|---|
-| main | 10 categories x 7 counts (2,3,4,5,6,8,10) | 16 | 1,120 | RQ1-RQ3 |
-| phrasing | 10 categories x {4,8} x 4 extra templates | 8 | 640 | RQ4 |
-| scene | 10 categories x {4,8} x 2 extra scenes | 8 | 320 | RQ4 |
-| layout | 10 categories x {4,8} + "single row" hint | 8 | 160 | RQ4 |
+| Arm | Prompts | Seeds | SD1.5 images | SDXL images | Question |
+|---|---|---|---|---|---|
+| main | 10 categories × 7 counts (2, 3, 4, 5, 6, 8, 10), numeral, plain, no layout (70 prompts) | 16 (SD1.5), 8 (SDXL) | 1,120 | 560 | RQ1–RQ3 |
+| phrasing | 10 categories × {4, 8} × 4 extra templates (80 prompts) | 8 | 640 | – | RQ4 |
+| scene | 10 categories × {4, 8} × 2 extra scenes (40 prompts) | 8 | 320 | – | RQ4 |
+| layout | 10 categories × {4, 8} plus a "single row" hint (20 prompts) | 8 | 160 | – | RQ4 |
 
-Categories are ten COCO classes (apple, banana, cup, bottle, book, chair, car, dog, cat,
-umbrella) so that a COCO detector can be used as the automatic counter. Seeds are
-deterministic per prompt (a CRC32 of the prompt id), so the bank is exactly reproducible.
+SD1.5 covers all four arms (2,240 images); SDXL covers the main arm only (560 images);
+the bank is 2,800 images in total. Categories are ten COCO classes (apple, banana, cup,
+bottle, book, chair, car, dog, cat, umbrella) so that a COCO detector can be used as the
+automatic counter. Seeds are deterministic per prompt (a CRC32 of the prompt id), so the
+bank is exactly reproducible.
 
-The five templates are numeral, word, explicit ("exactly N ... no more, no fewer"),
-collection ("a set of N") and casual ("Can you show me a picture with N ..."), the last
-two added in response to TA-2 as realistic ways users ask. The three scenes are a plain
-white table, a cluttered wooden table, and a category-specific realistic location (for
-example apples "on a kitchen counter next to a cutting board and a bowl", cars "parked on
-a street with buildings and other cars in the background"). The layout arm appends
-"arranged in a single row".
+The five templates are numeral, word, explicit ("exactly N … no more, no fewer"),
+collection ("a set of N") and casual ("Can you show me a picture with N …"). The three
+scenes are a plain white table, a cluttered wooden table with other objects around, and a
+category-specific realistic location (for example apples "on a kitchen counter next to a
+cutting board and a bowl"). The layout arm appends "arranged in a single row". The
+realistic scene for cars reads "parked on a street with buildings and other cars in the
+background": the prompt itself mentions other cars, which is a confound for the car
+realistic cell and is treated as such in section 5.
 
 ### 2.2 Models and generation
 
 | Model | Checkpoint | Resolution | Steps | Guidance | Precision | Coverage |
 |---|---|---|---|---|---|---|
-| SD1.5 | `stable-diffusion-v1-5/stable-diffusion-v1-5` | 512 | 24 | 7.0 | fp16 | all four arms, k = 16 |
-| SDXL | `stabilityai/stable-diffusion-xl-base-1.0` | 768 | 24 | 7.0 | fp16 | main arm, k = 8 |
+| SD1.5 | `stable-diffusion-v1-5/stable-diffusion-v1-5` | 512 | 24 | 7.0 | fp16 | all four arms, k = 16 on the main arm |
+| SDXL | `stabilityai/stable-diffusion-xl-base-1.0` | 768 | 24 | 7.0 | fp16 | main arm only, k = 8 |
 
-2,240 images for SD1.5 and 560 for SDXL, generated on one RTX 4060 Laptop (8 GB). SDXL is
-a cross-model check on the response curve rather than a replication of every arm. The
-realised cost was 3.6 s per image for SD1.5 at 512 px (2.3 hours for the bank) and 11.6 s
-per image for SDXL at 768 px (1.8 hours); replicating all four arms on SDXL would have
-taken about seven hours, which is why it keeps the main arm only.
+2,240 images for SD1.5 and 560 for SDXL (2,800 total), generated on one RTX 4060 Laptop
+(8 GB). SDXL is a cross-model check on the response curve and variance split rather than
+a replication of every arm. The realised generation time in the manifests averages
+3.64 s per SD1.5 image at 512 px (136 minutes for the bank) and 11.63 s per SDXL image at
+768 px (109 minutes); replicating the four-arm SD1.5 bank on SDXL at that rate would
+have taken about seven hours, which is why SDXL keeps the main arm only.
 
-### 2.3 Measurement and calibration
+### 2.3 Measurement and audit labels
 
 The automatic counter is YOLO11x (COCO classes) applied to every image in one detection
 pass; counts at confidence thresholds 0.15, 0.25 and 0.5 are read from the same boxes, and
-0.25 is the pre-registered primary threshold. Counts are *measurements*, not ground
-truth, so a sample of images is counted by hand and the counter is calibrated against it.
+0.25 is the primary threshold throughout. Counts are *measurements*, not a gold standard, so
+a 400-image sample is audited against AI-assisted reference labels.
 
-**Labeling protocol.** Images are sampled evenly over the seven requested counts and
-labelled on contact sheets that hide N (the annotator sees the category and the image, not
-the number that was asked for). The count recorded is the number of distinct visible
-instances of the requested category; a cut fruit counts as one instance per visible piece,
-and a partially occluded instance counts if it is identifiable. The 400 labels were produced by a single annotator, and that annotator is an AI
-assistant rather than a second person; no second human annotator was available for this
-run (`docs/deviations.md` D2). What the audit can therefore establish is where the
-detector drifts with the requested count and whether the reported N-trend survives a
-reference that is not the detector. It cannot establish inter-human agreement, and we do
-not report a κ as if it were one.
+**Labeling protocol.** Images are sampled evenly over the seven requested counts from the
+**main arm only**, 200 per model (400 total): 28–29 images per requested count per model
+(56–58 per N when pooled), drawn round-robin over categories from the deterministic
+lowest 2–3 seeds of each prompt. The labels were produced by a **single AI annotator**
+blind to the requested count: on the contact sheets the annotator sees the category and
+the image, not the number that was asked for. The count recorded is the number of distinct
+visible instances of the requested category; a cut fruit counts as one instance per
+visible piece, and a partially occluded instance counts if it is identifiable. There was
+no second annotator and no human annotator validation. There is no inter-human kappa, and
+the proposal's criterion of ≥400 human-labelled images with inter-human κ ≥ 0.6 and a
+documented adjudication was **not met**. The 400 labels can audit the detector's bias and
+response curve on these main-arm images, and can check whether the accuracy trend survives
+a reference that is not the detector. They cannot validate RQ4 (interventions), ICC,
+reachability or success@k, and they are not a reference set produced by a person. The
+legacy CSV/JSON field names `human_count`, `human_exact` and `human_*` are retained only
+for compatibility; they denote the AI reference counts.
 
 ### 2.4 Statistics
 
-- **Response curve:** OLS slope of the prompt-mean count on N, with a 95% cluster
-  bootstrap over prompts (2,000 resamples), reported per model.
-- **Variance decomposition:** one-way random effects ICC(1) of the count within prompt,
-  computed per requested count, with ANOVA variance components (unbalanced-group form).
-- **Reachability:** a prompt is "reachable" if at least one of its seeds is exact. Because
-  0/16 is not proof of impossibility, such prompts are reported with the rule-of-three
-  upper bound (19%; 31% for SDXL's 0/8). success@k is the probability that a random k-subset
-  of the seeds contains a correct image, averaged over prompts.
-- **Held-out check:** for SD1.5 (16 seeds), each prompt's success probability is estimated
-  on the first eight seeds and success@k is evaluated on the remaining eight, so "resampling
-  helps" is not measured on the same seeds that defined reachability. SDXL has only eight
-  seeds and is not covered by that check.
-- **Interventions:** paired contrasts against the reference cell, paired on category x N,
-  with a 95% prompt-level bootstrap; a contrast counts as effective only when the
-  exact-rate and mean-count CIs both exclude zero.
-- **Cost:** images per success = 1 / exact rate, and the decision rule recommends a remedy
-  only when its success probability is at least twice the reference's.
+- **Response curve:** OLS slope of prompt-mean count on N with a 95% prompt-cluster
+  bootstrap (2,000 resamples, resampling prompts within model × N), reported per model on
+  the full main arm. On the audited subset, the same OLS slope is computed from the per-N
+  mean count (each N weighted equally) for the detector and for the AI reference labels;
+  the label-minus-detector slope difference is paired by prompt cluster. The proposal
+  planned a negative-binomial mixed model with a prompt random intercept; we fit OLS on
+  prompt means instead (section 7.1).
+- **Variance decomposition:** one-way random-effects ICC(1) of the count within prompt,
+  computed per requested count with ANOVA variance components (unbalanced-group form).
+  Pooled ICC is also reported but is inflated by the N trend and is not the main
+  decomposition. Confidence intervals are 95% prompt-cluster bootstraps. "Stable wrong
+  mode" is the fraction of prompts whose most frequent counted value is a wrong value with
+  probability at least 0.5.
+- **Reachability and success@k:** a prompt is "reachable" if at least one of its seeds is
+  exact. Sampled budgets differ (SD1.5 k = 16, SDXL k = 8), so we also report a matched
+  budget of k = 8 using the first eight seeds of each prompt (all eight for SDXL) and, for
+  SD1.5, the expected reachability under a uniformly random 8-subset (the average over all
+  8-subsets, computed hypergeometrically). Reachability CIs are Wilson 95% intervals over
+  prompts; subset-average and success@k CIs are prompt-cluster bootstraps.
+- **0/n upper bounds:** a 0/16 prompt is not proof of impossibility. We report the exact
+  one-sided 95% Clopper-Pearson upper bound on its per-prompt per-seed success probability
+  p: `p_upper = 1 - 0.05^(1/n)`, which gives **17.1%** (17.075%) for 0/16 and **31.2%**
+  (31.234%) for 0/8. These are upper confidence bounds on p for that prompt; they are not
+  hard upper bounds, and they are not the fraction of prompts that are reachable.
+- **Held-out check:** for SD1.5 (16 seeds) the first eight seeds are the training half and
+  the last eight are untouched. Held-out success@k is the average over prompts of the
+  hypergeometric probability of at least one exact image in k draws without replacement
+  from the 8 test seeds; it uses only the untouched half, with no Laplace smoothing and
+  no extrapolation from the training-half success rate. SDXL has eight seeds per prompt
+  and no such split, so its held-out block is empty.
+- **Interventions:** paired contrasts against the reference cell, paired on category × N,
+  with a 95% prompt-level bootstrap. The reference cell has k = 16 seeds and intervention
+  cells k = 8, so all probabilities are per generated image. All 21 contrasts (7 pooled
+  level contrasts plus 14 per-N contrasts) are exploratory; no multiplicity correction is
+  applied. The "joint effectiveness" rule (both the exact-rate and mean-count CIs exclude
+  zero) is a post-hoc heuristic chosen after looking at the results, not a requirement of
+  the proposal.
+- **Cost:** images per success = 1 / exact rate. This is a marginal expected number of
+  generated images per exact image for the arm under its empirical per-image success
+  rate, not a per-prompt expected stopping time. The decision rule applies a post-hoc 2×
+  exact-rate factor; it can keep retry even when an alternative has fewer images per
+  success.
 
 ---
 
@@ -145,80 +217,120 @@ not report a κ as if it were one.
 
 ### 3.1 What was labelled
 
-400 images were sampled evenly over the seven requested counts (28-29 per stratum),
-round-robin over categories, from the main arm of both models, and counted by hand on
-contact sheets that hide N (`scripts/make_label_sample.py`, `scripts/make_label_sheets.py`).
-The counts became the reference against which every YOLO number on those images is
-compared. The protocol is in section 2.3; the annotator identity and its consequence are
-in section 7 and `docs/deviations.md` D2.
+400 images were sampled evenly over the seven requested counts from the main arm of both
+models: 200 SD1.5 and 200 SDXL, 28–29 per requested count per model (56–58 per N pooled),
+with categories taken round-robin. Each prompt contributes its deterministic lowest 2–3
+seeds. The labels are **AI-generated reference counts** produced by a single AI annotator
+blind to N. There was no human annotator validation, no inter-human kappa, and no
+adjudication; the proposal's human-label criterion was **not met**. The labels audit the
+detector's bias and response curve on these main-arm images and check whether the
+accuracy N-trend survives a reference that is not the detector; they cannot validate RQ4,
+ICC, reachability or success@k. Legacy field names are described once in section 2.3.
 
-### 3.2 The detector drifts with the count, badly at the top
+### 3.2 The detector drifts with the count, especially at the top
 
-| N | images | agreement | YOLO exact | human exact | bias | MAE | κ | weighted κ |
+| N | images | agreement | YOLO exact | AI reference exact | bias [95% CI] | MAE [95% CI] | κ | weighted κ |
 |---|---|---|---|---|---|---|---|---|
-| 2 | 56 | 0.77 | 0.75 | 0.71 | -0.14 | 0.32 | 0.45 | 0.62 |
-| 3 | 56 | 0.75 | 0.27 | 0.23 | -0.07 | 0.32 | 0.62 | 0.94 |
-| 4 | 56 | 0.59 | 0.39 | 0.43 | -0.16 | 0.66 | 0.56 | 0.94 |
-| 5 | 58 | 0.62 | 0.36 | 0.29 | -0.52 | 1.00 | 0.77 | 0.39 |
-| 6 | 58 | 0.36 | 0.17 | 0.28 | -1.00 | 1.48 | 0.32 | 0.74 |
-| 8 | 58 | 0.24 | 0.16 | 0.07 | -0.72 | 2.55 | -0.11 | 0.66 |
-| 10 | 58 | 0.21 | 0.12 | 0.09 | -2.72 | 3.55 | 0.26 | 0.66 |
+| 2 | 56 | 0.77 | 0.75 | 0.71 | −0.14 [−0.33, 0.05] | 0.32 [0.18, 0.47] | 0.45 | 0.62 |
+| 3 | 56 | 0.75 | 0.27 | 0.23 | −0.07 [−0.25, 0.13] | 0.32 [0.16, 0.51] | 0.62 | 0.94 |
+| 4 | 56 | 0.59 | 0.39 | 0.43 | −0.16 [−0.46, 0.16] | 0.66 [0.44, 0.88] | 0.56 | 0.94 |
+| 5 | 58 | 0.62 | 0.36 | 0.29 | −0.52 [−1.29, 0.11] | 1.00 [0.36, 1.82] | 0.77 | 0.39 |
+| 6 | 58 | 0.36 | 0.17 | 0.28 | −1.00 [−1.84, −0.29] | 1.48 [0.90, 2.22] | 0.32 | 0.74 |
+| 8 | 58 | 0.24 | 0.16 | 0.07 | −0.72 [−1.84, 0.34] | 2.55 [1.70, 3.47] | −0.11 | 0.66 |
+| 10 | 58 | 0.21 | 0.12 | 0.09 | −2.72 [−4.79, −1.03] | 3.55 [2.12, 5.38] | 0.26 | 0.66 |
 
+"signed bias" is YOLO minus AI reference count; "agreement" is the fraction of audited
+images on which the detector count equals the reference count. All intervals are 95%
+prompt-cluster bootstraps over `(model, prompt_id)` clusters within model × N.
 
-The drift is monotone apart from one reversal between N = 6 and N = 8. At N = 2 the
-detector's signed error averages -0.14 objects and 77% of images are counted exactly
-right; at N = 10 the error averages -2.72 objects, the mean absolute error is 3.55 objects,
-and only 21% of images are counted exactly. This is the
-failure mode the TA predicted: as the request grows the instances overlap, get cut by the
-frame, or are malformed, and the detector merges or drops them.
+The signed bias is **not strictly monotone**: it reverses between N = 2 → 3, 3 → 4 and
+6 → 8, while MAE rises monotonically from 0.32 to 3.55 objects. At N = 2 the detector's
+signed error averages −0.14 objects and it agrees exactly with the AI reference on 77% of
+audited images; the YOLO exact-count rate there is 0.75 and the reference exact rate 0.71,
+so the 77% is **agreement, not exact-count accuracy**. At N = 10 the bias averages −2.72
+objects, MAE is 3.55, and exact agreement is 21% (YOLO exact rate 0.12, reference exact
+rate 0.09); the 21% is again agreement, not exact rate. Over all 400 audited images,
+detector–reference agreement is 0.5025 (95% CI 0.456–0.547), signed bias −0.7725
+(−1.145 to −0.446) and MAE 1.4275 (1.148–1.749).
+
+The detector's bias is similar across the two models on descriptive splits: exact
+agreement 0.50 on SD1.5 against 0.51 on SDXL, mean signed bias −0.84 against −0.71
+objects. This is not a formal model×N test (no cluster CIs are reported for those splits),
+but it does not suggest that the drift is specific to one generator's image style.
+
+Agreement and κ are reported for completeness. Cohen's κ on "is this image exact" is
+0.571 (95% CI 0.483–0.654) and the quadratic-weighted κ on the counts is 0.795
+(0.712–0.876). These are **detector–reference agreement**, not inter-human kappa, and they
+should not be read as a correction of the headline results: when almost no image is
+exactly right at high N, "both raters agree it is wrong" carries little information, and
+the per-N κ is unstable (0.45 at N = 2, 0.77 at N = 5, −0.11 at N = 8, 0.26 at N = 10).
+That is why the paired difference and the slope comparison carry the argument instead
+of κ.
+
+As a sensitivity check only, a crude additive per-N bias correction applied to the
+detector counts of the 2,400 unlabelled images moves overall exact rate from 0.2296 to
+0.2421, a difference of 0.0125 (95% CI −0.0042 to 0.0291); the N-slope of exact rate
+changes from −0.0628 to −0.0620 and keeps its direction. This correction is not applied
+to any headline number.
+
+![Detector exact-count rate against AI reference labels by requested count](figures/judge_vs_human_by_n.png)
+
+![Detector bias against the AI reference count by requested count](figures/judge_bias_by_n.png)
+
+![Judge–reference agreement and kappa by requested count](figures/agreement_by_n.png)
+
+The first two figures show the detector and the AI reference labels on the same 400
+images; the third shows exact agreement and both κ values by N. Interval bars are 95%
+prompt-cluster bootstrap intervals; the κ lines are point estimates.
 
 ### 3.3 What that does and does not change
 
-**The accuracy conclusion survives.** Measuring exact-count accuracy with the detector and
-with the human reference gives the same trend. Per requested count the paired difference
-(judge minus human) is small and its bootstrap interval includes zero at every stratum;
-the overall difference is 0.02 with a 95% interval of [-0.02, 0.06].
-Fitting rate on N gives a slope of -0.0605 per requested count for the detector
-against -0.0633 for the human reference, a difference of [-0.0123, 0.0179] whose
-interval includes zero. The statement "exact accuracy falls as N grows" is not an artefact
-of the instrument.
+**The accuracy trend survives.** Measuring exact-count accuracy with the detector and
+with the AI reference labels gives the same direction. The overall paired difference in
+exact rate (judge minus reference) is 0.0175 (95% CI −0.023 to 0.060); its per-N interval
+includes zero at every requested count, touching zero at N = 5 (0.000 to 0.146) and
+N = 8 (0.000 to 0.175). Fitting exact rate on N gives a slope of −0.0605
+(95% CI −0.0765 to −0.0426) for the detector and −0.0633 (−0.0779 to −0.0486) for the
+reference labels; the judge-minus-reference slope difference is +0.0028 (95% CI −0.0129
+to 0.0183), which includes zero. Both directions are decreasing. The statement "exact
+accuracy falls as N grows" is therefore not an artefact of the instrument on this subset.
+The trend direction also holds at confidence thresholds 0.15 and 0.5 (Appendix A).
 
-**The response curve does not survive.** Mean counted objects is a different matter. On
-the labelled subset, the hand-counted mean at N = 10 is **11.69** objects for SD1.5 against
-the detector's **8.76**, and **14.62** for SDXL against **12.10**; over the seven counts the
-human means rise at 1.27 objects per count for SD1.5 (detector 0.93) and 1.48 for SDXL
-(detector 1.24). The hand counts keep rising above the identity line where the detector
-flattens, so the response slope reported in section 4.1 is a lower bound at N >= 8, not a
-measurement, for both models. This is exactly the risk TA-1
-described, and here it changes a conclusion: a study that trusted YOLO alone would report
-that the model saturates around eight objects, while the hand counts say it does not
-saturate, it overshoots.
+**The response-curve slope does not survive as a YOLO-only statement.** Mean counted
+objects is different. On the audited subset the AI reference-label mean at N = 10 is
+**11.69** objects for SD1.5 against the detector's **8.76**, and **14.62** for SDXL against
+**12.10**. Over the seven counts, the reference means rise at 1.266 objects per requested
+object for SD1.5 (detector 0.927) and 1.479 for SDXL (detector 1.241). The paired
+label-minus-detector slope difference is +0.339 (95% CI 0.071 to 0.635) for SD1.5 and
++0.238 (95% CI 0.033 to 0.543) for SDXL; both exclude zero at the primary threshold. The
+detector therefore understates the response at high N. On SD1.5, however, the
+reference-label slope interval (0.975 to 1.647) includes 1, so we do not claim significant
+overshoot there: the reference labels are compatible with a one-to-one response, whereas
+the YOLO-only curve suggests saturation near eight. On SDXL the reference-label interval
+(1.149 to 1.940) excludes 1 and supports overshoot. Thus the claim that the model
+"saturates around eight objects" is an instrument effect for SD1.5, and the estimated
+response slope depends on which instrument is used.
 
-**The bias is not model-specific.** Splitting the 400 labels by model gives almost the
-same detector behaviour: exact agreement 0.50 on SD1.5 against 0.51 on SDXL, mean signed
-bias -0.84 against -0.71 objects. The detector is not simply worse on the noisier model,
-so the drift with N is a property of the count, not of one generator's image style.
+**Threshold dependence.** The label-detector slope difference excludes zero at the
+primary threshold 0.25 and at 0.5, but includes zero at 0.15: SD1.5 +0.189
+(−0.030 to 0.419) and SDXL +0.115 (−0.069 to 0.365) at 0.15, against +0.339
+(0.071–0.635) and +0.238 (0.033–0.543) at 0.25. The response-curve bias is therefore
+robust at the primary threshold and at 0.5, but threshold-dependent; the full sensitivity
+table is Appendix A.
 
-**Agreement and κ.** Detector counts equal the hand count on 0.50 of images (95% CI
-[0.46, 0.55]). Cohen's κ on "is this image exact" is 0.57 (95% CI [0.48, 0.65]) and
-the quadratic-weighted κ on the counts is 0.79. Both κ's are reported for
-completeness but should not be read as calibration at high N: when almost no image is
-exactly right, "both raters agree it is wrong" carries little information, and the
-per-count κ is correspondingly unstable (0.45 at N = 2, 0.77 at N = 5, -0.11 at N = 8,
-0.26 at N = 10). That is why the paired difference and the slope comparison carry the
-argument instead of κ.
+**Agreement with the audit does not correct the headline results and is not human
+validation.** The 400 labels are AI-generated reference counts from one annotator; there
+is no second annotator, no human annotator validation and no inter-human κ. The audit
+bounds the detector here; it does not certify a person's counts and it is not used to
+correct any headline number.
 
-![Detector versus hand counts by requested count](figures/judge_vs_human_by_n.png)
+![Mean count and exact-count rate: YOLO vs AI reference labels](figures/human_overlay.png)
 
-![Detector bias by requested count](figures/judge_bias_by_n.png)
-
-![Mean counted objects under both instruments](figures/human_overlay.png)
-
-The third figure is the audit result that matters for the response curve: YOLO's line bends
-over after N = 6 while the hand counts keep climbing, and the human exact-rate line, which
-is what the headline accuracy claim rests on, tracks YOLO's closely.
-
-
+The left panel shows that for SD1.5 YOLO's mean line bends over after N = 6 while the AI
+reference-label means keep climbing; for SDXL both lines rise, with the reference labels
+higher at N = 10. The right panel shows that the reference exact-rate line follows YOLO's
+declining trend, which is the trend the accuracy claim rests on. The labels in
+`human_overlay.png` are AI-generated reference labels, not human annotations.
 
 ---
 
@@ -226,24 +338,37 @@ is what the headline accuracy claim rests on, tracks YOLO's closely.
 
 ### 4.1 The number is read, but the count is dispersed (RQ1)
 
-SD1.5 on the main arm (70 prompts, 16 seeds each) gives a response slope of
-**0.89 (95% CI 0.70–1.10)** counted objects per requested object. The confidence
-interval includes 1: on average, asking for two more objects buys about two more
-objects. The **H1 prediction of a strongly sublinear slope is rejected** for SD1.5 at
-these counts. What is true is saturation at the top: the mean counted number is
+SD1.5 on the main arm (70 prompts, 16 seeds each) gives a full-bank YOLO response slope of
+**0.89 (95% CI 0.70–1.10)** counted objects per requested object. SDXL on the same prompt
+grid (70 prompts, k = 8) gives **1.28 (95% CI 1.06–1.53)**. These are detector slopes.
+The audited 200-image-per-model subset changes the estimate: the AI reference-label slope
+is **1.27 (0.97–1.65)** on SD1.5 against the detector's **0.93 (0.67–1.20)** on the same
+images, and **1.48 (1.15–1.94)** on SDXL against the detector's **1.24 (1.00–1.51)**. The
+paired label-minus-detector slope difference is **+0.34 (0.07–0.64)** on SD1.5 and
+**+0.24 (0.03–0.54)** on SDXL. So the full-bank YOLO slope of 0.89 is not an unqualified
+headline: the detector understates the slope, the SD1.5 reference slope CI includes 1 (no
+significant overshoot), and the apparent saturation in YOLO is instrument-dependent. The
+comparison across thresholds is in Appendix A: the reliability slopes and the accuracy
+trend directions hold at 0.15/0.25/0.5, but the magnitude of the SD1.5 slope changes
+(1.016 at 0.15, 0.891 at 0.25, 0.695 at 0.5); the label-detector slope difference is
+robust at 0.25 and 0.5 and includes 0 at 0.15.
 
-| N | 2 | 3 | 4 | 5 | 6 | 8 | 10 |
-|---|---|---|---|---|---|---|---|
-| E[counted] | 2.18 | 3.11 | 3.82 | 5.23 | 6.28 | 8.49 | 8.71 |
+**H1 was sublinear/saturating, not slope = 0.** The proposal's H1 predicted that
+E[counted | N] grows sublinearly and saturates, with a slope well below 1 especially for
+N ≥ 6. We do not find a strongly sublinear response on SD1.5 at these counts: both the
+full-bank YOLO slope and the AI reference-label slope include 1 at the primary threshold.
+On SDXL the full-bank YOLO slope and the reference-label slope are above 1. The H1
+sublinear/saturating prediction is therefore not supported at the primary threshold; H1
+did not predict a slope of zero, and we do not report one.
 
-so between N = 8 and N = 10 the model gains 0.2 objects for two more requested, while
-the spread across seeds (SD 5.2) dwarfs that gain. Exact accuracy falls from 0.61 at
-N = 2 to 0.09 at N ≥ 8 (table below).
-
-The dispersion is the finding: at N = 10 the *mean* is within 1.3 objects of the target
-while only 9% of individual images hit it. This is why an accuracy number alone says
-little about whether the model "knows" the number: it does, on average, and it is the
-per-image variance that destroys accuracy.
+The dispersion is the finding. At N = 10 on SD1.5, the *mean* under YOLO is 8.71, within
+1.3 objects of the request, while only 9% of individual images hit it (exact rate
+0.0875). That "within 1.3" statement is **YOLO/SD1.5 only**: on the audited subset the
+AI reference-label mean at N = 10 is 11.69 (1.69 above the request), and SDXL's YOLO mean
+is 12.42 (2.42 above). Even setting aside the instrument's mean, the per-image spread is
+large (SD 5.2 at N = 8 and N = 10 on SD1.5), so an accuracy number alone says little
+about whether the model "knows" the number. The practical question is how many samples
+are needed for one exact image, which success@k and images per success answer.
 
 | N | prompts | seeds | E[counted] | SD | exact rate | reachable | never reachable |
 |---|---|---|---|---|---|---|---|
@@ -255,182 +380,323 @@ per-image variance that destroys accuracy.
 | 8 | 10 | 16 | 8.49 | 5.23 | 0.09 | 0.80 | 0.20 |
 | 10 | 10 | 16 | 8.71 | 5.20 | 0.09 | 0.80 | 0.20 |
 
-![Response curve](figures/response_curve.png)
+SD1.5 main arm, YOLO at the primary threshold. "Reachable" is the fraction of prompts
+with at least one exact image among the 16 seeds.
+
+![Number-response curve on the main arm](figures/response_curve.png)
+
+Points are per-N means; error bars are **±1 SD across images (not confidence
+intervals)**. The legend slopes are OLS fits of prompt-mean count on N; the stars are AI
+reference-label means on the 400-image audit subset (200 per model).
 
 ### 4.1b SDXL repeats the pattern and overshoots
 
-SDXL on the same prompt grid (k = 8) gives a steeper response: **1.28 counted objects per
-requested object (95% CI 1.06-1.53)**, i.e. the interval excludes 1 and the model draws
-*more* than asked once the request grows. Its exact accuracy is better at low counts
-(0.74 at N = 2 against SD1.5's 0.61) and barely better at the top (0.12 against 0.09), and
-its reachability is worse: **0.83** of prompts succeed at least once in eight seeds, with
-40% of prompts never exact at N = 6 and at N = 10 (the 0/8 rule-of-three bound is 31%).
+SDXL on the same prompt grid (k = 8) gives a steeper full-bank YOLO response: **1.28
+counted objects per requested object (95% CI 1.06–1.53)**, and the AI reference-label
+slope on the audited subset is **1.48 (1.15–1.94)**. Its exact accuracy is better at low
+counts (0.74 at N = 2 against SD1.5's 0.61) and barely better at the top (0.12 against
+0.09 under YOLO). At N = 10 under YOLO its mean is 12.42; on the audited subset the AI
+reference mean is 14.62. At these counts, SDXL's error is not under-drawing but
+over-drawing.
+
+Reachability is measured on different budgets: SDXL has k = 8 seeds per prompt, so its
+sampled reachability is **0.829 (95% CI 0.724–0.899)** at k = 8, against SD1.5's
+**0.914 (0.825–0.960)** at k = 16. That is not a like-for-like comparison. At the matched
+budget k = 8 the first-8 reachability is **0.829 (0.724–0.899)** for both models, and
+SD1.5's average over all 8-subsets is **0.783 (0.712–0.848)**; per-N matched values can go
+either way (at N = 8, SD1.5's first-8 reachability is 0.60 against SDXL's 0.80). SDXL's
+lower sampled figure largely reflects its smaller seed budget, so the matched k = 8
+numbers are the comparison to use.
 
 | N | 2 | 3 | 4 | 5 | 6 | 8 | 10 |
 |---|---|---|---|---|---|---|---|
 | SDXL E[counted] | 2.24 | 3.10 | 4.54 | 5.49 | 7.05 | 9.49 | 12.42 |
 | SDXL exact rate | 0.74 | 0.48 | 0.36 | 0.20 | 0.16 | 0.14 | 0.12 |
-| SDXL never reachable | 0.00 | 0.10 | 0.00 | 0.10 | 0.40 | 0.20 | 0.40 |
+| SDXL never reachable (k = 8) | 0.00 | 0.10 | 0.00 | 0.10 | 0.40 | 0.20 | 0.40 |
 
-The mean at N = 10 is 12.4: SDXL does not fail to count, it fails to *stop* counting.
-That is the clearest single number for the "the model reads the number" claim, and it also
-explains why the two models differ in the variance decomposition (section 4.2): SD1.5's
-error is part prompt-driven, SDXL's is almost entirely seed-driven at these counts.
+The SDXL per-N ICC point estimates are mostly small and every CI includes zero
+(section 4.2); we do not conclude that SDXL's error is purely seed-driven or that its
+between-prompt variance is zero.
 
-### 4.2 Most of the error is the die at small counts, the scene at large ones (RQ2)
+### 4.2 Most of the error is the die at small counts, more of it is the prompt at N = 6–8 (RQ2)
 
-The pooled ICC for SD1.5 is 0.49, but that number is inflated by pooling counts whose
-means differ by construction (the N trend itself counts as between-prompt variance).
-The honest decomposition is the within-count one:
+The pooled ICC for SD1.5 is 0.492 (95% CI 0.398–0.566) and for SDXL 0.423 (0.279–0.567),
+but those numbers are inflated by pooling counts whose means differ by construction (the
+N trend itself counts as between-prompt variance). The honest decomposition is the
+within-count one:
 
 | N | 2 | 3 | 4 | 5 | 6 | 8 | 10 |
 |---|---|---|---|---|---|---|---|
-| ICC (within N) | 0.25 | 0.11 | 0.03 | 0.14 | 0.33 | 0.32 | 0.24 |
+| SD1.5 ICC [95% CI] | 0.249 [−0.021, 0.327] | 0.109 [−0.030, 0.227] | 0.033 [−0.046, 0.189] | 0.136 [0.015, 0.265] | 0.330 [0.114, 0.394] | 0.315 [0.027, 0.407] | 0.237 [0.037, 0.375] |
+| SDXL ICC [95% CI] | 0.190 [−0.060, 0.238] | −0.074 [−0.115, 0.011] | 0.054 [−0.044, 0.216] | −0.021 [−0.100, 0.080] | 0.023 [−0.055, 0.220] | 0.112 [−0.083, 0.183] | 0.226 [−0.022, 0.438] |
 
-At N = 3–5 almost all count variance is seed-level: the seed decides, and the prompt is
-not the problem. At N = 6–8 about a third is between-prompt: some prompts are
-systematically harder. Only 4.3% of prompts have a single wrong count holding at least
-half their seeds, so the two failure modes are not "one stable wrong answer" versus
-"noise"; they are two ends of a continuum that shifts with N.
+On SD1.5 the within-count ICC point estimates are small at N = 2–5 (0.03–0.25) and rise
+to 0.33 and 0.32 at N = 6 and N = 8, with CIs above zero at N = 5–10 (at N = 2, 3 and 4
+the CIs include zero). At N = 6–8 roughly a third of the count variance is between
+prompts. On SDXL the per-N point estimates range from −0.074 to 0.226, are mostly small,
+and **every CI includes zero** (N = 10 is 0.226 [−0.022, 0.438]). We cannot say that
+SDXL's error is "seed-driven throughout", nor that its between-prompt variance is exactly
+zero; the data simply do not distinguish it from zero at these sample sizes.
 
-![ICC by N](figures/icc_by_n.png)
+A stable wrong answer is uncommon: 4.3% of SD1.5 prompts and 12.9% of SDXL prompts have a
+single wrong count as their most frequent value with probability at least 0.5. The two
+failure modes are therefore not a clean "one stable wrong answer" versus "noise"
+dichotomy; they are ends of a continuum that shifts with N.
+
+![ICC by requested count](figures/icc_by_n.png)
+
+Bars are 95% prompt-cluster bootstrap CIs, resampling prompts within model × N.
 
 ### 4.3 Resampling works, up to a price (RQ3)
 
-91.4% of SD1.5 prompts succeed at least once in 16 seeds. Reachability falls with N:
-20% of prompts are never exact in 16 seeds at N = 8 and at N = 10. Those prompts are not
-proven impossible, the rule-of-three upper bound on their success probability is 19%,
-but at k = 16 they are a different failure class from a prompt that succeeds one time in
-six.
+91.4% (95% CI 82.5–96.0) of SD1.5 prompts succeed at least once in 16 seeds, and 82.9%
+(72.4–89.9) of SDXL prompts succeed at least once in their 8 seeds. Because the seed
+budgets differ, the directly comparable numbers are the matched k = 8 ones: first-8
+reachability is 82.9% (72.4–89.9) for both models, while SD1.5's average over all
+8-subsets is 78.3% (71.2–84.8). Per requested count:
 
-Resampling therefore has a price that grows with N. In-sample, success@8 is 0.995 at
-N = 2 and 0.533 at N = 10. The right-hand panel below is the honest version: each
-prompt's success probability is estimated on the first eight seeds and success@k is
-scored on the remaining eight, which gives 0.977 at N = 2 and 0.639 at N = 10, and 0.908
-versus 0.434 at k = 4.
+| N | SD1.5 reachable (k = 16) | SD1.5 never reachable (k = 16) | SDXL reachable (k = 8) | SDXL never reachable (k = 8) |
+|---|---|---|---|---|
+| 2 | 1.00 | 0.00 | 1.00 | 0.00 |
+| 3 | 1.00 | 0.00 | 0.90 | 0.10 |
+| 4 | 0.90 | 0.10 | 1.00 | 0.00 |
+| 5 | 1.00 | 0.00 | 0.90 | 0.10 |
+| 6 | 0.90 | 0.10 | 0.60 | 0.40 |
+| 8 | 0.80 | 0.20 | 0.80 | 0.20 |
+| 10 | 0.80 | 0.20 | 0.60 | 0.40 |
 
-![Reachability](figures/reachability.png)
+At the matched budget k = 8, using the first eight seeds of each prompt (all eight for
+SDXL):
 
-![success@k](figures/success_at_k.png)
+| N | SD1.5 first-8 reachable | SD1.5 average over all 8-subsets | SDXL first-8 reachable |
+|---|---|---|---|
+| 2 | 1.00 | 0.995 | 1.00 |
+| 3 | 1.00 | 0.967 | 0.90 |
+| 4 | 0.90 | 0.862 | 1.00 |
+| 5 | 0.80 | 0.863 | 0.90 |
+| 6 | 0.90 | 0.735 | 0.60 |
+| 8 | 0.60 | 0.529 | 0.80 |
+| 10 | 0.60 | 0.533 | 0.60 |
 
-The cost of a correct image by retrying the same prompt is 1.6 images at N = 2, 4.1 at
-N = 5 and 11.4 at N = 10. At N ≥ 8 a fifth of prompts will not succeed at all, so part of every
-resampling budget is spent on prompts the model cannot satisfy; that is what the decision
-rule in section 6 prices.
+A prompt with no exact image in its sampled seeds is not proven impossible. For 0
+successes in n seeds, the exact one-sided 95% Clopper-Pearson upper bound on the
+per-prompt per-seed success probability p is 1 − 0.05^(1/n): **17.1%** (17.075%) after
+0/16 and **31.2%** (31.234%) after 0/8. These are confidence bounds on p, not hard upper
+bounds on p, and they are not the fraction of prompts that are reachable; 0/16 is not
+proof that the prompt can never succeed. It is an operational marker: at N = 8 and
+N = 10, 20% of SD1.5 prompts have no exact image in 16 seeds; at N = 6 and N = 10, 40% of
+SDXL prompts have none in 8 seeds.
+
+Held-out success@k uses only the untouched last eight seeds of each SD1.5 prompt.
+In-sample success@8 (all 16 seeds) is 0.995 at N = 2 and 0.533 at N = 10. The held-out
+numbers (SDXL has no split) are:
+
+| N | held-out success@4 [95% CI] | held-out success@8 [95% CI] |
+|---|---|---|
+| 2 | 0.967 [0.920, 0.996] | 1.000 [1.000, 1.000] |
+| 3 | 0.909 [0.799, 0.981] | 1.000 [1.000, 1.000] |
+| 4 | 0.686 [0.450, 0.886] | 0.800 [0.500, 1.000] |
+| 5 | 0.570 [0.349, 0.771] | 0.800 [0.500, 1.000] |
+| 6 | 0.414 [0.193, 0.643] | 0.600 [0.300, 0.900] |
+| 8 | 0.200 [0.050, 0.350] | 0.400 [0.100, 0.700] |
+| 10 | 0.279 [0.100, 0.457] | 0.500 [0.200, 0.800] |
+
+For example, at N = 8 held-out success@8 is 0.400 (0.100–0.700), and at N = 10 it is
+0.500 (0.200–0.800). The held-out and in-sample curves are not the same estimand: the
+former uses only the untouched test half, the latter all seeds; neither extrapolates a
+training-half rate.
+
+The marginal images-per-success (1 / exact rate, the expected number of generated images
+per exact image at the arm's empirical per-image rate, not a per-prompt expected stopping
+time) is 1.6 at N = 2, 4.1 at N = 5 and 11.4 at N = 10 on SD1.5. At N ≥ 8 a fifth of
+SD1.5 prompts have no observed success in 16 seeds, so part of every resampling budget is
+spent on prompts with no observed success; the 0/n confidence bounds above quantify the
+residual chance but do not make those prompts known successes.
+
+![Reachability at sampled and matched seed budgets](figures/reachability.png)
+
+Left: sampled seeds per prompt (SD1.5 k = 16, SDXL k = 8). Right: matched budget k = 8
+(first eight seeds for both models, plus SD1.5 average over all 8-subsets). Error bars are
+95% Wilson intervals over prompts (left) and Wilson or prompt-bootstrap intervals
+(right). The footnote gives the per-prompt p upper confidence bound, not a reachability
+fraction.
+
+![In-sample and held-out success@k](figures/success_at_k.png)
+
+Left: in-sample success@k on all seeds (SD1.5 k = 16, SDXL k = 8). Right: held-out
+success@k for SD1.5 on the untouched last eight seeds (8/8 split); SDXL has eight seeds
+per prompt and no held-out split, so it is not shown on the right.
 
 ---
 
-## 5. Results: do prompt changes help? (TA-2)
+## 5. Results: do prompt changes help? (TA-2, RQ4)
 
 ### 5.1 What the prompts actually change
 
-Each intervention is paired against the reference cell (numeral, plain table, no layout)
-at the same category and requested count, with a prompt-level bootstrap. "Detectable"
-below means both the exact-rate and the mean-count intervals exclude zero, in either
-direction; it says the prompt *moves a number*, not that it moves it the right way.
+Prompt-side remedies were run **only on SD1.5 and only at N = 4 and N = 8**. Each
+intervention is paired against the reference cell (numeral, plain table, no layout) at the
+same category and requested count, with a prompt-level bootstrap. The reference cell has
+k = 16 seeds and intervention cells have k = 8; all probabilities are per generated
+image. Every contrast is measured with **YOLO counts only**: the AI reference labels cover
+only the main arm, so RQ4 is not label-audited and we cannot separate a change in the
+generator's true count from a change in the detector's count. The realistic scene for cars
+also contains "other cars in the background", a prompt-level confound that cell inherits.
 
-| family | level | N | exact Δ | count Δ | detectable |
-|---|---|---|---|---|---|
-| phrasing | word | pooled | +0.003 [-0.069, +0.072] | -0.07 [-0.66, +0.49] | no |
-| phrasing | word | 4 | -0.025 [-0.138, +0.081] | +0.38 [-0.39, +1.12] | no |
-| phrasing | word | 8 | +0.031 [-0.056, +0.113] | -0.51 [-1.35, +0.22] | no |
-| phrasing | explicit | pooled | -0.003 [-0.062, +0.059] | +1.40 [+0.49, +2.42] | no |
-| phrasing | explicit | 4 | -0.013 [-0.062, +0.037] | +1.02 [+0.42, +1.82] | no |
-| phrasing | explicit | 8 | +0.006 [-0.100, +0.113] | +1.77 [+0.02, +3.67] | no |
-| phrasing | collection | pooled | -0.028 [-0.069, +0.013] | -0.17 [-0.74, +0.35] | no |
-| phrasing | collection | 4 | -0.013 [-0.069, +0.050] | +0.02 [-0.51, +0.52] | no |
-| phrasing | collection | 8 | -0.044 [-0.094, +0.000] | -0.35 [-1.34, +0.51] | no |
-| phrasing | casual | pooled | -0.053 [-0.103, +0.000] | +0.82 [+0.07, +1.60] | no |
-| phrasing | casual | 4 | -0.100 [-0.169, -0.025] | +0.68 [-0.05, +1.46] | no |
-| phrasing | casual | 8 | -0.006 [-0.062, +0.056] | +0.95 [-0.38, +2.24] | no |
-| scene | cluttered | pooled | -0.003 [-0.075, +0.078] | -1.37 [-2.47, -0.43] | no |
-| scene | cluttered | 4 | +0.013 [-0.106, +0.138] | -0.09 [-0.70, +0.39] | no |
-| scene | cluttered | 8 | -0.019 [-0.094, +0.075] | -2.64 [-4.52, -1.14] | no |
-| scene | realistic | pooled | +0.009 [-0.075, +0.097] | -0.91 [-2.49, +0.41] | no |
-| scene | realistic | 4 | -0.013 [-0.131, +0.131] | +0.18 [-0.61, +1.05] | no |
-| scene | realistic | 8 | +0.031 [-0.075, +0.138] | -2.00 [-4.87, +0.44] | no |
-| layout | row | pooled | -0.053 [-0.113, +0.016] | +0.94 [-0.17, +2.00] | no |
-| layout | row | 4 | -0.025 [-0.125, +0.087] | +1.89 [+0.39, +3.63] | no |
-| layout | row | 8 | -0.081 [-0.150, -0.025] | -0.01 [-1.28, +1.05] | no |
+All 21 contrasts (7 pooled level contrasts plus 14 per-N contrasts) are exploratory, and
+**no multiplicity correction** is applied. The two "CI excludes 0" columns show which
+intervals exclude zero; the final column applies our post-hoc joint effectiveness
+heuristic (both exact-rate and mean-count CIs exclude zero), chosen after looking at these
+results.
 
+| family | level | N | exact Δ [95% CI] | count Δ [95% CI] | exact CI ≠ 0 | count CI ≠ 0 | jointly effective |
+|---|---|---|---|---|---|---|---|
+| phrasing | word | pooled | +0.003 [−0.069, +0.072] | −0.07 [−0.66, +0.49] | no | no | no |
+| phrasing | word | 4 | −0.025 [−0.138, +0.081] | +0.38 [−0.39, +1.12] | no | no | no |
+| phrasing | word | 8 | +0.031 [−0.056, +0.113] | −0.51 [−1.35, +0.22] | no | no | no |
+| phrasing | explicit | pooled | −0.003 [−0.062, +0.059] | +1.40 [+0.49, +2.42] | no | yes | no |
+| phrasing | explicit | 4 | −0.013 [−0.062, +0.037] | +1.02 [+0.42, +1.82] | no | yes | no |
+| phrasing | explicit | 8 | +0.006 [−0.100, +0.113] | +1.77 [+0.02, +3.67] | no | yes | no |
+| phrasing | collection | pooled | −0.028 [−0.069, +0.013] | −0.17 [−0.74, +0.35] | no | no | no |
+| phrasing | collection | 4 | −0.013 [−0.069, +0.050] | +0.02 [−0.51, +0.52] | no | no | no |
+| phrasing | collection | 8 | −0.044 [−0.094, +0.000] | −0.35 [−1.34, +0.51] | no | no | no |
+| phrasing | casual | pooled | −0.053 [−0.103, +0.000] | +0.82 [+0.07, +1.60] | no | yes | no |
+| phrasing | casual | 4 | −0.100 [−0.169, −0.025] | +0.68 [−0.05, +1.46] | yes | no | no |
+| phrasing | casual | 8 | −0.006 [−0.062, +0.056] | +0.95 [−0.38, +2.24] | no | no | no |
+| scene | cluttered | pooled | −0.003 [−0.075, +0.078] | −1.37 [−2.47, −0.43] | no | yes | no |
+| scene | cluttered | 4 | +0.013 [−0.106, +0.138] | −0.09 [−0.70, +0.39] | no | no | no |
+| scene | cluttered | 8 | −0.019 [−0.094, +0.075] | −2.64 [−4.52, −1.14] | no | yes | no |
+| scene | realistic | pooled | +0.009 [−0.075, +0.097] | −0.91 [−2.49, +0.41] | no | no | no |
+| scene | realistic | 4 | −0.013 [−0.131, +0.131] | +0.18 [−0.61, +1.05] | no | no | no |
+| scene | realistic | 8 | +0.031 [−0.075, +0.138] | −2.00 [−4.87, +0.44] | no | no | no |
+| layout | row | pooled | −0.053 [−0.113, +0.016] | +0.94 [−0.17, +2.00] | no | no | no |
+| layout | row | 4 | −0.025 [−0.125, +0.087] | +1.89 [+0.39, +3.63] | no | yes | no |
+| layout | row | 8 | −0.081 [−0.150, −0.025] | −0.01 [−1.28, +1.05] | yes | no | no |
 
-Four things are stable enough to report:
+At the primary threshold **no level meets the joint effectiveness rule**. The specific
+contrasts whose CIs exclude zero are: for count, explicit (pooled, N = 4 and N = 8),
+cluttered (pooled and N = 8), casual (pooled only), and row (N = 4 only); for exact rate,
+only casual at N = 4 and row at N = 8, both negative. In particular, the **casual pooled
+exact CI is [−0.103, +0.000] and includes zero**; it does not exclude zero. The casual
+N = 4 exact contrast is −0.100 [−0.169, −0.025], whose mean-count CI [−0.05, +1.46]
+includes zero. The row N = 8 exact contrast is −0.081 [−0.150, −0.025], whose mean-count
+CI [−1.28, +1.05] includes zero. No tested level has a positive exact-rate contrast whose
+CI excludes zero, and none has both intervals excluding zero at 0.25.
 
-1. **"Exactly N" moves the count up, not the accuracy.** Spelling out "exactly 8 apples,
-   no more, no fewer" raises the number of apples drawn by **about 1.8 objects at N = 8**
-   (95% CI 0.02-3.67) and about 1.0 at N = 4, while the exact-count rate is unchanged
-   (+0.006 at N = 8). The instruction is obeyed in the mean and ignored in the
-   distribution: the model stops under-drawing and starts over-drawing, and the fraction
-   of exact images does not move.
-2. **A cluttered scene costs objects.** Moving from a plain table to a table with other
-   objects around lowers the drawn count by **about 2.6 objects at N = 8** (95% CI -4.5 to
-   -1.1). Interesting because it is the opposite direction from the "exactly" effect and
-   the same sign as the detector's own bias at high N: clutter makes instances overlap and
-   disappear, for the generator and for the counter alike.
-3. **Casual phrasing hurts.** Asking "Can you show me a picture with 4 apples" instead of
-   the declarative prompt lowers the exact rate by **about 10 percentage points at N = 4**
-   (95% CI -17 to -3), the only phrasing level whose pooled effect on accuracy is
-   detectable, and it is in the wrong direction.
-4. **The row hint is not neutral.** Adding "the apples are arranged in a single row" does
-   not raise the exact rate anywhere; at N = 8 it lowers it by **8 points** (-15 to -3),
-   and at N = 4 it raises the mean count by about 1.9 objects. A layout instruction changes both
-   the count and the failure pattern, and in this design it does not help.
+What the table shows, with those caveats:
 
-The practical reading: prompt wording is a knob that moves the *distribution* of drawn
-counts. It is not a knob that makes a count exact, and one of the five phrasings
-(casual) plus the row hint make exactness worse at the counts we tested.
+- **Explicit "exactly N" raises the YOLO count, not exact rate.** The pooled count contrast
+  is +1.40 objects [+0.49, +2.42], +1.02 [+0.42, +1.82] at N = 4 and +1.77 [+0.02, +3.67]
+  at N = 8, while exact rate is unchanged (pooled −0.003 [−0.062, +0.059]; N = 8 +0.006
+  [−0.100, +0.113]). The count effect also excludes zero at confidence 0.5 (+0.93
+  [+0.26, +1.68] pooled). It is exploratory and YOLO-only.
+- **A cluttered scene lowers the YOLO count, not exact rate.** The pooled count contrast
+  is −1.37 objects [−2.47, −0.43], and −2.64 [−4.52, −1.14] at N = 8; exact rate is not
+  distinguishable from zero. Because RQ4 has YOLO counts only, we cannot tell whether the
+  generator drew fewer objects, the detector missed/merged more of them, or both; the
+  cluttered prompt also adds other objects around the target. We do not attribute this to
+  the generator.
+- **Casual phrasing is not a robust harm.** At 0.25 its pooled exact contrast is −0.053
+  [−0.103, +0.000] (includes 0), while its pooled count contrast is +0.82 [+0.07, +1.60]
+  (excludes 0); the joint rule is not met. At confidence 0.15 the pooled casual contrast
+  does meet the joint heuristic (exact −0.091 [−0.147, −0.034], count +1.234
+  [+0.419, +2.059]), but at 0.5 neither CI excludes zero (exact −0.025 [−0.075, +0.031],
+  count +0.19 [−0.56, +0.98]). The effect is threshold-dependent, so we state it as
+  not robust rather than adopting it.
+- **The row hint is not neutral in these cells.** At N = 4 it raises the count by +1.89
+  [+0.39, +3.63]; at N = 8 the exact-rate contrast is −0.081 [−0.150, −0.025] (an
+  8.1-point lower exact rate) while the mean-count CI includes zero. The pooled intervals
+  both include zero. A layout instruction moves the YOLO count or exact rate in some cells
+  and does not raise exact rate anywhere in the table; the cells are exploratory.
 
-![Phrasing: exact rate by template](figures/interventions_exact_rate.png)
+The practical reading is limited to what was tested: in these SD1.5 N = 4 and N = 8
+cells, prompt wording moves the YOLO-measured count distribution, and we do not find a
+prompt-side change that raises exact rate. Prompt-side remedies were not tested at other
+N or on SDXL, and the absence of a label audit means the generator/detector split is
+unknown.
 
-![Phrasing: mean counted objects by template](figures/interventions_mean_count.png)
+![Exact-count accuracy by phrasing template](figures/interventions_exact_rate.png)
 
-![Scene: exact count and mean count](figures/scene_effect.png)
+![Mean counted objects by phrasing template](figures/interventions_mean_count.png)
+
+![Scene complexity at N = 4 and N = 8](figures/scene_effect.png)
+
+The phrasing figures show the SD1.5 reference and four extra templates, with SDXL's
+reference curve alongside (SDXL remedies were not run). The scene figure shows SD1.5
+remedies only.
 
 ### 5.2 Do the interventions beat retrying?
 
-No. With a correct image costing 1.6 generated images at N = 2 and 11.4 at N = 10, the
-only remedy that wins at any requested count is to retry the same prompt: at N = 4 the best
-alternative (a cluttered scene) reaches a 0.31 exact rate against the reference's 0.30, and
-at N = 8 the best (the word template) reaches 0.12 against 0.09. Neither is twice the
-reference, which is the rule the decision table applies.
+Under the post-hoc 2× exact-rate heuristic, no tested prompt-side alternative is
+recommended. The retry and best-alternative costs are separate:
+
+- At N = 4, retry has exact rate 0.300 and 3.3 images per success; the best alternative
+  (cluttered scene) has 0.3125 and 3.2 images per success. The alternative is slightly
+  cheaper in marginal images per success, but its exact rate is 1.04× retry, below the 2×
+  factor, so the heuristic keeps retry.
+- At N = 8, retry has exact rate 0.09375 and 10.7 images per success; word phrasing and
+  the realistic scene are tied at 0.125 and 8.0 images per success (the decision table
+  reports word). The best alternative is cheaper in marginal images per success, but its
+  exact rate is 1.33× retry, below 2×, so the heuristic keeps retry.
+
+The 2× heuristic therefore keeps retry even though the alternatives have fewer images per
+success in both tested cells: that outcome follows from the non-cost-minimising factor,
+not from retry being cheaper. Only SD1.5 at N = 4 and N = 8 were tested; all other
+model × N cells have no prompt-side remedy data and are marked "not tested" in section 6.
+
+---
 
 ## 6. A decision rule with numbers
 
-The rule we can defend with these data is deliberately conservative:
+Both the joint effectiveness rule in section 5 and the 2× recommendation factor here are
+**post-hoc heuristics** chosen after looking at the results; neither was specified in the
+original proposal, and no multiplicity correction is applied. The rule we can defend with
+these data is deliberately conservative:
 
-> Retry the same prompt while its observed success rate justifies the spend. If the prompt
-> has never succeeded in sixteen tries, stop retrying: at N >= 8 that is a fifth of prompts,
-> and the expected return on more samples is bounded above by 19% (31% on SDXL's eight
-> seeds). No prompt-side remedy in this design beats retrying often enough to change that,
-> so the remedy for a wrong count is more samples or a different scene, not a different
-> wording.
+> Retry the same prompt while its observed per-image success rate makes the spend
+> worthwhile. If a prompt has no exact image in 16 tries, stop retrying it as an
+> operational heuristic: the exact one-sided 95% Clopper-Pearson upper confidence bound
+> on its per-prompt per-seed success probability is 17.1% (31.2% after 0/8). That is an
+> upper confidence bound, not a hard bound and not proof that no seed can succeed, nor a
+> fraction of prompts. Under the post-hoc 2× exact-rate heuristic no prompt-side remedy
+> tested in these data (SD1.5 at N = 4 and N = 8 only) is recommended; the best
+> alternatives are slightly cheaper in marginal images per success, and untested cells
+> were not tested.
 
-| model | N | retry | rephrase | change scene | layout | cheapest | images/success | recommendation |
+| model | N | tested? | retry exact | retry images/success | best alternative | best-alt exact | best-alt images/success | recommendation under 2× heuristic |
 |---|---|---|---|---|---|---|---|---|
-| sd15 | 2 | 0.61 | – | – | – | retry | 1.6 | keep retry: it has the highest success probability (0.61 per image) |
-| sd15 | 3 | 0.38 | – | – | – | retry | 2.6 | keep retry: it has the highest success probability (0.38 per image) |
-| sd15 | 4 | 0.30 | 0.29 (collection) | 0.31 (cluttered) | 0.28 (row) | change scene (cluttered) | 3.2 | keep retry: change scene reaches 0.31 vs the reference's 0.30, below 2x the reference |
-| sd15 | 5 | 0.24 | – | – | – | retry | 4.1 | keep retry: it has the highest success probability (0.24 per image) |
-| sd15 | 6 | 0.16 | – | – | – | retry | 6.2 | keep retry: it has the highest success probability (0.16 per image) |
-| sd15 | 8 | 0.09 | 0.12 (word) | 0.12 (realistic) | 0.01 (row) | rephrase (word) | 8.0 | keep retry: rephrase reaches 0.12 vs the reference's 0.09, below 2x the reference |
-| sd15 | 10 | 0.09 | – | – | – | retry | 11.4 | keep retry: it has the highest success probability (0.09 per image) |
-| sdxl | 2 | 0.74 | – | – | – | retry | 1.4 | keep retry: it has the highest success probability (0.74 per image) |
-| sdxl | 3 | 0.47 | – | – | – | retry | 2.1 | keep retry: it has the highest success probability (0.47 per image) |
-| sdxl | 4 | 0.36 | – | – | – | retry | 2.8 | keep retry: it has the highest success probability (0.36 per image) |
-| sdxl | 5 | 0.20 | – | – | – | retry | 5.0 | keep retry: it has the highest success probability (0.20 per image) |
-| sdxl | 6 | 0.16 | – | – | – | retry | 6.2 | keep retry: it has the highest success probability (0.16 per image) |
-| sdxl | 8 | 0.14 | – | – | – | retry | 7.3 | keep retry: it has the highest success probability (0.14 per image) |
-| sdxl | 10 | 0.12 | – | – | – | retry | 8.0 | keep retry: it has the highest success probability (0.12 per image) |
+| sd15 | 2 | no | 0.61 | 1.6 | not tested | – | – | not tested; retry is the reference |
+| sd15 | 3 | no | 0.38 | 2.6 | not tested | – | – | not tested; retry is the reference |
+| sd15 | 4 | yes | 0.30 | 3.3 | change scene (cluttered) | 0.31 | 3.2 | keep retry (1.04×, below 2×; alternative cheaper 3.2 vs 3.3) |
+| sd15 | 5 | no | 0.24 | 4.1 | not tested | – | – | not tested; retry is the reference |
+| sd15 | 6 | no | 0.16 | 6.2 | not tested | – | – | not tested; retry is the reference |
+| sd15 | 8 | yes | 0.09 | 10.7 | rephrase (word) | 0.12 | 8.0 | keep retry (1.33×, below 2×; alternative cheaper 8.0 vs 10.7) |
+| sd15 | 10 | no | 0.09 | 11.4 | not tested | – | – | not tested; retry is the reference |
+| sdxl | 2 | no | 0.74 | 1.4 | not tested | – | – | not tested; retry is the reference |
+| sdxl | 3 | no | 0.47 | 2.1 | not tested | – | – | not tested; retry is the reference |
+| sdxl | 4 | no | 0.36 | 2.8 | not tested | – | – | not tested; retry is the reference |
+| sdxl | 5 | no | 0.20 | 5.0 | not tested | – | – | not tested; retry is the reference |
+| sdxl | 6 | no | 0.16 | 6.2 | not tested | – | – | not tested; retry is the reference |
+| sdxl | 8 | no | 0.14 | 7.3 | not tested | – | – | not tested; retry is the reference |
+| sdxl | 10 | no | 0.12 | 8.0 | not tested | – | – | not tested; retry is the reference |
 
-Two numbers make the rule operational. First, the price of a correct image by retrying:
-1.6 images at N = 2, 3.3 at N = 4, 6.2 at N = 6, 10.7 at N = 8, 11.4 at N = 10. Second, the
-fraction of prompts that never succeed, which is where the price stops being finite: 20% at
-N = 8 and N = 10. Past that point the spend is not buying draws from a distribution, it is
-buying draws from a prompt that this model cannot satisfy.
+Prompt-side remedies (rephrase, change scene, layout) were run only on SD1.5 at N = 4
+and N = 8. Every other row is marked `tested? = no`: retry is the reference there and no
+alternative comparison is claimed. "Images/success" is 1 / exact rate, a **marginal**
+images-per-success figure (not a per-prompt expected number of draws); lower is cheaper.
+Two numbers make the rule operational. First, the marginal images per success for retrying
+on SD1.5 is 1.6 at N = 2, 3.3 at N = 4, 6.2 at N = 6, 10.7 at N = 8 and 11.4 at N = 10;
+on SDXL it runs from 1.4 at N = 2 to 8.0 at N = 10. Second, the fraction of prompts with
+no observed success in their sampled seeds: 20% of SD1.5 prompts at N = 8 and N = 10
+(k = 16), and 40% of SDXL prompts at N = 6 and N = 10 (k = 8). The per-prompt p upper
+confidence bounds are 17.1% and 31.2% respectively (section 2.4); they quantify residual
+uncertainty but do not turn a 0/n prompt into a known zero. The rule is an operational
+heuristic, not a proof of impossibility and not a causal claim about untested cells.
 
-![Cost of the remedies](figures/cost_of_remedies.png)
+![Cost of each remedy](figures/cost_of_remedies.png)
 
-
+Images per success (1 / success probability) for the SD1.5 arms at N = 4 and N = 8; the
+SDXL panel shows the retry reference only because prompt-side remedies were not tested on
+SDXL. Lower is cheaper.
 
 ---
 
@@ -441,55 +707,108 @@ numbers are not comparable to published counting tables: different sampler, step
 prompt distribution. Every claim here is a within-run contrast.
 
 **SDXL is a cross-model check, not a replication.** It covers the main arm at k = 8
-(560 images) because the card cannot run the four-arm grid for both models in the time
-available; the intervention effects (section 5) are SD1.5 results. Its "never reachable"
-prompts carry a 31% upper bound rather than 19%.
+(560 images); the intervention effects in section 5 are SD1.5 results only. With eight
+seeds, a 0/8 prompt has a 31.2% upper confidence bound on its per-prompt per-seed success
+probability, against 17.1% for 0/16; those are different budgets and the per-N matched
+comparison is in section 4.3.
 
-**The audit bounds the detector; it does not certify a human.** The 400 labels come from a
-single annotator, blind to N, and that annotator is an AI assistant rather than a second
-person (section 3, `docs/deviations.md` D2). There is no inter-human κ. The audit is strong
-enough to say where the detector drifts with the count and whether the N-trend survives a
-different instrument; it is not strong enough to claim that a second human would agree.
+**The audit is an AI reference, not human validation.** The 400 labels are AI-generated
+reference counts from a single AI annotator blind to N; they are not human annotations.
+There was no human annotator validation, no inter-human kappa and no adjudication, and the
+proposal's human-label / κ ≥ 0.6 / adjudication criterion was **not met**. The 400 labels
+come from the main arm only (numeral/plain/no layout), 200 per model, 28–29 per N per
+model (56–58 pooled). They audit the detector's bias and response curve on those images;
+they **cannot validate RQ4, ICC, reachability or success@k**, and the intervention results
+are YOLO-only, so a change in YOLO's count cannot be separated from a change in the
+generator's count. The response-curve bias is also threshold-dependent: the label-detector
+slope difference excludes 0 at 0.25 and 0.5 but includes 0 at 0.15.
 
 **Counting is itself hard at high N.** At N = 8 and N = 10 the images routinely contain
-more than ten instances, some occluded or cut. Both the annotator and YOLO make errors
+more than ten instances, some occluded or cut. Both the AI annotator and YOLO make errors
 there, which is visible in the width of the confidence intervals and in the collapse of
-Cohen's κ at those strata. The high-N conclusions are therefore about the
-direction of the bias, not about a precise object count.
+Cohen's κ at those strata. The high-N conclusions are therefore about the direction of the
+bias, not about a precise object count.
 
 **0/16 is a bound, not a proof.** A never-reachable prompt is one that failed sixteen
-times; the rule-of-three gives a 19% upper bound on its success probability, nothing more.
+times; the exact one-sided 95% Clopper-Pearson upper confidence bound on its per-prompt
+per-seed success probability is 17.1% (31.2% for 0/8). It is not a hard upper bound, not
+the fraction of prompts reachable, and not proof of impossibility.
 
 **No training, no white-box access, no new generator.** The contribution is the
-decomposition, the calibrated instrument and the cost-based decision rule.
+decomposition, the audit of the automatic counter and the cost-based decision heuristic.
+
+### 7.1 Proposal completion and deviations
+
+The proposal's success criteria and planned analyses were met only in part:
+
+1. **Labels.** The proposal promised ≥400 human-labelled images, two annotators,
+   inter-human Cohen's κ ≥ 0.6, documented adjudication and error-type labels; it also
+   promised that all headline results would be reported under both the detector and the
+   labels. What was done: 400 AI-generated reference labels from a single AI annotator
+   blind to N, main arm only, with no human annotator validation, no inter-human kappa and
+   no adjudication; the criterion was **not met**. There is **no error anatomy** (no
+   omission/merge/occlusion/substitution breakdown), **no all-headline label replication**
+   (RQ1–RQ3 are YOLO-based with a main-arm audit sensitivity; RQ4 is YOLO-only because
+   labels cover only the main arm), and the labels cannot validate RQ4, ICC, reachability
+   or success@k.
+2. **Response curve.** The proposal planned a negative-binomial mixed model with a prompt
+   random intercept; we fit OLS on prompt means for the full-bank curve and OLS on per-N
+   means for the audit-subset curve, with prompt-cluster bootstrap CIs, not a mixed model.
+3. **Reachability and success@k.** The proposal planned an 8/8 held-out split and curves
+   split by reachable versus unreachable prompts. The held-out 8/8 split is done for
+   SD1.5 only; SDXL has eight seeds and no split. **No reachable-vs-unreachable success@k
+   split** is reported.
+4. **RQ4.** The proposal asked for intercept and slope treatment contrasts. We report
+   paired exact-rate and mean-count contrasts against the reference cell, pooled and at
+   N = 4 and N = 8 (21 exploratory contrasts, no multiplicity correction), not formal
+   intercept/slope treatment models. Only SD1.5 at N = 4 and N = 8 was tested, with YOLO
+   counts only; the car realistic prompt's "other cars in the background" is a confound.
+5. **Decision rule.** The 2× recommendation factor and the joint effectiveness rule are
+   post-hoc heuristics chosen after looking at the results, not specified in the proposal;
+   untested cells are marked not tested rather than assigned a retry recommendation.
+6. **H1.** The proposal's H1 was a sublinear/saturating response (slope well below 1),
+   not slope = 0. At the primary threshold the SD1.5 slopes are compatible with 1 under
+   both the full-bank YOLO and the reference labels; SDXL's slopes are above 1. H1 is not
+   supported at these counts, with the threshold caveat in Appendix A.
+
+---
 
 ## 8. Discussion
 
-The result that surprised us is RQ1. The proposal predicted a slope well below 1, i.e. a
-model that does not read the number at all. SD1.5 does read it: the slope is 0.89 and the
-interval includes 1. The failure that hurts accuracy is *dispersion*: at N = 10 the average
-image is within 1.3 objects of the request while only 9% of images are exactly right. That
-reframes the practical problem. The question is not "can the model count", it is "how many
-samples do I need to get one exact image", which is exactly what success@k and images per
-success answer.
+The result that surprised us is RQ1. The proposal predicted a strongly sublinear,
+saturating response (H1), not a slope of zero. We do not see that on SD1.5 at the primary
+threshold: the full-bank YOLO slope is 0.89 (0.70–1.10), and the AI reference-label slope
+on the audited subset is 1.27 (0.97–1.65) against the detector's 0.93 (0.67–1.20); both
+SD1.5 intervals include 1. SDXL's slopes are above 1. The failure that hurts accuracy is
+dispersion: at N = 10 under YOLO on SD1.5 only 9% of images are exact while the mean is
+8.71. The reference labels put the mean above the request (11.69), which changes the
+interpretation of the mean, not the fact of wide dispersion. The practical question is
+therefore not only "can the model count" but "how many samples do I need to get one exact
+image", which success@k and image-per-success answer.
 
-The second surprise is the interaction the TA asked about. The response curve is not
-instrument-neutral: on the 400 hand-counted images YOLO's bias grows from -0.14 objects at
-N = 2 to -2.72 at N = 10, and the human counts keep rising above the identity line where
-YOLO saturates (human mean 11.7 at N = 10 against YOLO's 8.8 on SD1.5, 14.6 against 12.1 on
-SDXL). The *accuracy* trend survives the change of instrument (the judge and human N-slopes
-are -0.061 and -0.063 per count, and their difference is not distinguishable from zero), but
-the *slope of the response curve* at N >= 8 is a lower bound, not a measurement. A paper that reported only YOLO's response curve
-would have concluded that the model saturates at eight objects; the hand counts say it does
-not saturate, it overshoots. This is precisely the risk TA-1 described, and it changes a
-conclusion, which is why the calibration arm was worth building.
+The second surprise is the instrument dependence the TA asked us to check. On the 400
+audited images, YOLO's bias grows from −0.14 objects at N = 2 to −2.72 at N = 10, and the
+AI reference labels give higher N = 10 means than the detector (11.69 against 8.76 on
+SD1.5; 14.62 against 12.10 on SDXL). The accuracy trend survives the change of instrument
+(judge and reference N-slopes −0.0605 and −0.0633, difference +0.0028 with CI −0.0129 to
+0.0183), but the *slope of the response curve* is instrument-sensitive: the detector
+understates it, with a label-minus-detector difference of +0.34 on SD1.5 and +0.24 on
+SDXL at the primary threshold. On SD1.5 the reference slope CI includes 1, so we do not
+claim overshoot; the reference labels do not show the apparent saturation at eight that
+YOLO alone suggests. This is the risk TA-1 described, and it changes the reading of the
+response curve. The audit is not human validation: the labels are AI-generated from a
+single annotator, with no second annotator and no inter-human kappa. It bounds the
+detector on the main arm, nothing more.
 
-Third, the two failure classes are real but they are not evenly distributed. At N = 3-5 the
-ICC is 0.03-0.14: retrying is the right advice and the seed is the villain. At N = 6-8 the
-ICC rises to 0.33 and a fifth of SD1.5 prompts (two fifths of SDXL prompts) never succeed in
-the sampled seeds: those prompts need a different scene, not another roll. The decision rule in section 6 puts a price on both.
-
-
+Third, the failure classes are real but not evenly distributed. On SD1.5 the within-count
+ICC is small at N = 3–5 and rises to 0.33 and 0.32 at N = 6 and N = 8; on SDXL all per-N
+CIs include zero, so we cannot claim the same pattern there. At the sampled budgets 20%
+of SD1.5 prompts at N = 8 and N = 10 (16 seeds) and 40% of SDXL prompts at N = 6 and
+N = 10 (8 seeds) have no exact image; these prompts are candidates for restructuring
+rather than unlimited retrying, but no prompt-side remedy tested here reliably raises
+exact rate. The decision rule in section 6 puts the marginal price on both, with the
+17.1%/31.2% confidence bounds making clear what is and is not known about never-reached
+prompts, and with the 2× rule explicitly labelled a post-hoc heuristic.
 
 ---
 
@@ -498,30 +817,129 @@ the sampled seeds: those prompts need a different scene, not another roll. The d
 The track asks for a documented limitation, an analysis of when and why it fails, and a
 practical guideline. This project isolates a known severe failure, then measures the thing
 accuracy benchmarks are not designed to measure: whether a wrong count belongs to the
-prompt or to the seed. The output is a decomposition, a reachability test, a calibrated
-instrument and a cost-based rule for when to retry and when to restructure.
+prompt or to the seed. The output is a decomposition, a reachability test, an audit of the
+automatic counter against AI reference labels, and a cost-based heuristic for when to
+retry and when to restructure. The limitations — AI-only labels with no inter-human kappa
+and no error anatomy, YOLO-only interventions at two SD1.5 cells, no mixed model, no
+label replication of RQ4, threshold-dependent response-curve bias, and the 0/n bounds —
+are part of the result rather than footnotes to it.
 
 ---
 
 ## 10. Reproducing this report
 
+Create the virtual environment once if needed (`uv venv --python 3.11 .venv`), then run:
+
 ```bash
-bash scripts/run_study.sh          # generate -> judge -> analyse (~4 h on one 8 GB card)
-python -m countprobe.label_tool --from-run results/study --out results/labels/sheet.html --total 400
+uv pip install --python .venv/bin/python -r requirements.txt
+source scripts/_env.sh                    # puts .venv/bin on PATH and keeps caches repo-local
+python scripts/download_models.py         # SD1.5 + SDXL weights into .cache/
+bash scripts/run_study.sh                 # generate -> judge -> analyse (~4 h on one 8 GB card)
+
+# Build a blind labeling sheet from the run, or from the shipped sample path:
+python -m countprobe.label_tool --from-run results/study \
+    --sample-out results/labels/sample_blind.csv \
+    --out results/labels/sheet.html --total 400 --conf 0.25 --seed 0
+python -m countprobe.label_tool --sample results/labels/sample.csv \
+    --out results/labels/sheet.html
+
+# Join the two models' raw counts to their sample mappings:
+python -m scripts.assemble_labels \
+    --raw results/labels/raw_A.csv --sample results/labels/sample_sd15.csv \
+    --raw results/labels/raw_B.csv --sample results/labels/sample_sdxl.csv \
+    --annotator A --out results/labels/labels.csv
+
+# Analyses at the primary threshold:
+python -m countprobe.analyze_reliability --run results/study --conf 0.25 --labels results/labels/labels.csv
+python -m countprobe.analyze_interventions --run results/study --conf 0.25
+python -m countprobe.audit --labels results/labels/labels.csv \
+    --judge results/study/yolo_counts.jsonl --conf 0.25 --out results/study/audit
+python scripts/threshold_sensitivity.py --run results/study \
+    --labels results/labels/labels.csv --out results/study/threshold_sensitivity.json
+python -m scripts.make_deck --run results/study --out assets/final_talk.pptx
+python -m unittest discover -s tests -p 'test_*.py'
 ```
 
-Every number in this report comes from four text artefacts that the pipeline writes, so
-the report can be checked without re-running the GPU work:
+`scripts/fill_report.py` copies the analysis figures from `results/study/` to
+`docs/figures/` and checks that every figure linked from this report exists. It does not
+fill numeric placeholders or modify the report text; the prose and numbers here were
+written and checked manually against the versioned artifacts.
+
+Every number in this report comes from the versioned text artifacts listed below, so the
+report can be checked without re-running the GPU work:
 
 | Artefact | Written by | Read by |
 |---|---|---|
-| `results/study/manifest_sd15.jsonl` | `countprobe.generate` | every analysis |
-| `results/study/yolo_counts.jsonl` | `countprobe.judges` | every analysis |
-| `results/labels/labels.csv` | `scripts.assemble_labels` | `countprobe.audit`, the overlay |
-| `results/study/{reliability,interventions,audit}/*.json` | the three analyses | this report, `scripts.make_deck` |
+| `results/study/manifest_sd15.jsonl`, `manifest_sdxl.jsonl` | `countprobe.generate` | every analysis |
+| `results/study/yolo_counts.jsonl` (and `yolo_sd15.jsonl`, `yolo_sdxl.jsonl`) | `countprobe.judges` | reliability, audit, interventions |
+| `results/labels/labels.csv` | `scripts.assemble_labels` | `countprobe.audit`, the reliability overlay |
+| `results/study/reliability/{reliability.json,reliability_summary.csv,heldout_success.csv,reachability_matched.csv,icc_by_n.csv}` | `countprobe.analyze_reliability` | this report, `scripts.make_deck` |
+| `results/study/audit/{audit.json,audit_by_n.csv,response_curve_by_n.csv,audit_by_category.csv}` | `countprobe.audit` | this report, `scripts.make_deck` |
+| `results/study/interventions/{interventions.json,interventions_by_arm.csv,decision_rule.md}` | `countprobe.analyze_interventions` | this report, `scripts.make_deck` |
+| `results/study/threshold_sensitivity.json` | `scripts.threshold_sensitivity.py` | Appendix A |
 
-Timings on the machine used here (one RTX 4060 Laptop, 8 GB): 2,240 SD1.5 images at
-512 px and 24 steps, 3.6 s each, 135 minutes; 560 SDXL images at 768 px, 11.6 s each,
-109 minutes; one YOLO11x pass over 2,800 images on CPU, about 25 minutes; every analysis
-under 10 seconds. The figures in `docs/figures/` are copies of the ones the analyses
-write into `results/study/`.
+Timings on the machine used here, from the manifests: 2,240 SD1.5 images at 512 px and
+24 steps, 3.64 s each (136 minutes); 560 SDXL images at 768 px, 11.63 s each
+(109 minutes); one YOLO11x pass over 2,800 images on CPU, about 25 minutes; every analysis
+under 10 seconds. The 2,800 PNGs and the model weights are not versioned; the manifests,
+counts, labels, JSON/CSV artifacts and figures are. The figures in `docs/figures/` are
+copies of the ones the analyses write into `results/study/`.
+
+---
+
+## Appendix A. Threshold sensitivity (YOLO confidence 0.15 / 0.25 / 0.5)
+
+The primary threshold is 0.25; 0.15 and 0.5 are sensitivity checks from
+`results/study/threshold_sensitivity.json`. The qualitative directions persist at all
+three thresholds: response slopes are positive, exact-count accuracy falls with N under
+both the detector and the AI reference labels, and reachability is lower at high N. The
+magnitudes are threshold-dependent, and the label-detector response-curve difference is
+robust at 0.25 and 0.5 but includes zero at 0.15.
+
+**Reliability, reachability and accuracy trend.**
+
+| conf | SD1.5 slope [95% CI] | SDXL slope [95% CI] | SD1.5 reachable | SDXL reachable | judge exact-rate slope [95% CI] | reference exact-rate slope [95% CI] | judge − reference slope diff [95% CI] |
+|---|---|---|---|---|---|---|---|
+| 0.15 | 1.016 [0.808, 1.248] | 1.418 [1.157, 1.696] | 0.829 [0.724, 0.899] | 0.829 [0.724, 0.899] | −0.0570 [−0.0734, −0.0404] | −0.0633 [−0.0779, −0.0486] | +0.0063 [−0.0084, +0.0213] |
+| 0.25 | 0.891 [0.702, 1.103] | 1.282 [1.059, 1.534] | 0.914 [0.825, 0.960] | 0.829 [0.724, 0.899] | −0.0605 [−0.0765, −0.0426] | −0.0633 [−0.0779, −0.0486] | +0.0028 [−0.0129, +0.0183] |
+| 0.50 | 0.695 [0.536, 0.868] | 1.067 [0.885, 1.268] | 0.886 [0.790, 0.941] | 0.786 [0.676, 0.866] | −0.0608 [−0.0752, −0.0445] | −0.0633 [−0.0779, −0.0486] | +0.0026 [−0.0128, +0.0191] |
+
+Note that the SD1.5 reliability slope is compatible with 1 at 0.15 and 0.25 but is below
+1 at 0.5 (0.695 [0.536, 0.868]); SDXL is above 1 at 0.15 and 0.25, and its 0.5 interval
+includes 1 (1.067 [0.885, 1.268]). The "SD1.5 slope is compatible with 1" statement in
+the main text therefore applies to the primary threshold 0.25 (and 0.15), not to every
+threshold. The reference-label exact-rate slope is identical across rows because the
+labels do not depend on the detector threshold; the audit overall agreement and bias do
+change with threshold (bias −0.37 at 0.15, −0.77 at 0.25, −1.45 at 0.5).
+
+**Response curve: detector versus AI reference labels on the audited subset.**
+
+| conf | SD1.5 detector slope [95% CI] | SD1.5 label slope [95% CI] | SD1.5 label − detector [95% CI] | SDXL detector slope [95% CI] | SDXL label slope [95% CI] | SDXL label − detector [95% CI] |
+|---|---|---|---|---|---|---|
+| 0.15 | 1.077 [0.776, 1.423] | 1.266 [0.975, 1.647] | +0.189 [−0.030, +0.419] | 1.364 [1.094, 1.706] | 1.479 [1.149, 1.940] | +0.115 [−0.069, +0.365] |
+| 0.25 | 0.927 [0.666, 1.198] | 1.266 [0.975, 1.647] | +0.339 [+0.071, +0.635] | 1.241 [1.002, 1.514] | 1.479 [1.149, 1.940] | +0.238 [+0.033, +0.543] |
+| 0.50 | 0.751 [0.517, 0.983] | 1.266 [0.975, 1.647] | +0.515 [+0.203, +0.923] | 1.015 [0.825, 1.218] | 1.479 [1.149, 1.940] | +0.463 [+0.155, +0.910] |
+
+The label-minus-detector slope difference excludes zero at 0.25 and 0.5 for both models
+and includes zero at 0.15 for both. The detector understates the response at the primary
+threshold and at 0.5; at 0.15 the evidence for a difference is not there.
+
+**Intervention contrasts.** These were tested only on SD1.5 at N = 4 and N = 8, with YOLO
+counts only.
+
+| conf | explicit pooled count Δ [95% CI] | cluttered pooled count Δ [95% CI] | cluttered N = 8 count Δ [95% CI] | casual pooled exact Δ [95% CI] | casual pooled count Δ [95% CI] | pooled level(s) meeting joint heuristic |
+|---|---|---|---|---|---|---|
+| 0.15 | +1.77 [+0.81, +2.89] | −1.50 [−2.78, −0.45] | −2.97 [−5.18, −1.28] | −0.091 [−0.147, −0.034] | +1.23 [+0.42, +2.06] | casual |
+| 0.25 | +1.40 [+0.49, +2.42] | −1.37 [−2.47, −0.43] | −2.64 [−4.52, −1.14] | −0.053 [−0.103, +0.000] | +0.82 [+0.07, +1.60] | none |
+| 0.50 | +0.93 [+0.26, +1.68] | −1.00 [−1.71, −0.34] | −1.94 [−3.03, −1.00] | −0.025 [−0.075, +0.031] | +0.19 [−0.56, +0.98] | none |
+
+Only casual phrasing at confidence 0.15 meets the post-hoc joint effectiveness heuristic
+(both exact-rate and mean-count CIs exclude zero) pooled; its N = 8 cell also meets it at
+0.15. At 0.25 and 0.5 no level meets it. The explicit and cluttered count effects persist
+across thresholds (pooled count CIs exclude zero at all three), but neither raises exact
+rate; all of these contrasts are exploratory, YOLO-only, and untested outside SD1.5 at
+N = 4 and N = 8. At every threshold the two reviewed cells keep retry under the 2×
+heuristic because the best alternatives remain below twice retry. Whether the best
+alternative is cheaper in marginal images per success varies by threshold: it is not at
+confidence 0.15 for N = 4 (retry 3.2 images/success against 3.33 for the best
+alternative), while it is at 0.25 and 0.5 and at N = 8 for all three thresholds.

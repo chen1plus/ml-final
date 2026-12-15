@@ -1,18 +1,29 @@
 # TA feedback on the proposal, and what we changed
 
-**Date:** 2026-12-03
+**Date:** 2026-12-15
 **Provenance:** mid-course TA feedback on the proposal presentation (11/03); transcribed
 from the grading sheet, column header "TA". The comments are reproduced verbatim below,
 including the TA's own wording and punctuation.
 
-**Status of results (updated 2026-12-03):** the study has been run and the numbers are in
-`docs/final_report.md`. Both comments are answered there: TA-1 in section 3 (400 hand
-labels, stratified by requested count, plus the sensitivity re-analysis) and TA-2 in
-section 5 (five templates, three scenes, and a layout hint, paired against the reference
-cell). The audit found that the detector's bias grows from -0.14 objects at N = 2 to -2.72
-at N = 10 while the accuracy trend is identical under hand counting; the intervention arms
-found that prompt wording and scene move the mean count but none of them raises the exact
-rate. The sections below describe the design that produced those numbers.
+**Status of results (updated 2026-12-15):** the study is done and the corrected numbers
+are in `docs/final_report.md`. Both comments are answered there: TA-1 in the
+detector-audit section (400 **AI reference labels**, not human labels, stratified
+by requested count, plus accuracy-trend, response-curve and threshold sensitivity
+analyses) and TA-2 in the prompt/scene coverage section (five templates, three scenes and
+a layout hint, paired against the reference cell). The audit found that the detector's
+bias grows from -0.14 objects at N = 2 to -2.72 at N = 10, while the exact-accuracy trend
+has the same direction and an indistinguishable slope under the AI reference labels
+(slope difference +0.0028, 95% interval [-0.0129, 0.0183]); the response curve is
+detector-dependent (reference-label slopes 1.27/1.48 against detector subset slopes
+0.93/1.24 and full main-arm 0.89/1.28). The intervention arms show that prompt wording and
+scene move the mean count, but no level robustly raises the exact rate and no pooled or
+per-N cell meets the post-hoc joint effectiveness rule at the primary threshold 0.25.
+The sections below describe the design and the corrected evidence.
+
+The reference labels come from a single AI annotator blind to N, with no human
+validation, no inter-human kappa and no adjudication; the proposal's criterion of at
+least 400 human labels with kappa >= 0.6 and documented adjudication was **not met**.
+The labels cover the main arm only and cannot validate RQ4, ICC or reachability.
 
 ---
 
@@ -26,6 +37,10 @@ rate. The sections below describe the design that produced those numbers.
 > **TA-2.** "I think you could try more prompt templates, or even prompts with more
 > complex scenes, to more comprehensively measure (or offer recommendations on) how
 > prompts affect the number of objects in generated images in real-world use."
+
+*Note on wording.* TA-1's phrase "hand-labeled images" describes the proposal's planned
+annotation; the labels actually collected are AI reference labels from one AI annotator,
+as documented in section (b) below.
 
 ---
 
@@ -41,139 +56,214 @@ our argument is strongest: the high-count end, where instances overlap, are part
 occluded, or are malformed, and where a detector can merge two touching apples into one
 box or drop a small one. A downward slope in `E[k̂ | N]` would then have two explanations,
 the generator ignoring the number and the detector under-counting larger piles, and the
-proposal as written cannot tell them apart. The original plan did contain 400 hand labels
-and did promise κ and "judge bias by N and clutter" (`docs/proposal.md`, section 2.3), but
-that is not yet the part the comment asks for: agreement reported per count with intervals,
-and the headline N-trend re-measured on human counts, so that a high-count conclusion can
-be shown to survive the instrument. One κ plus a bias curve does not tell you whether the
-slope we report is the slope the humans would report.
+proposal as written cannot tell them apart. The original plan did contain 400 human labels
+and did promise kappa and "judge bias by N and clutter" (`docs/proposal.md`, section 2.3),
+but that is not yet the part the comment asks for: agreement reported per count with
+intervals, and the headline N-trend re-measured on a reference that is not the detector,
+so that a high-count conclusion can be shown to survive the instrument. One kappa plus a
+bias curve does not tell you whether the slope we report is the slope a human annotator
+would report.
 
 ### (b) The concrete change
 
-**Arm.** A calibration arm over the generated bank: 400 images, sampled so that every
-requested count is represented (the seven counts 2, 3, 4, 5, 6, 8, 10 of
-`countprobe/prompts.py:COUNTS`), instead of a random sample that would be dominated by
-whatever counts are common. Within each count the sampler round-robins across model and
-detector-correctness cells, so detector-wrong images are not squeezed out by the much
-larger detector-correct pool, and the sample is deterministic for a given seed. The
-allocation is written to `sample.csv` next to the labeling sheet. Each image gets a human
-exact count; the proposal's instance-level error tags (omission, merge, occlusion,
-duplicate or reflection, category substitution) are the planned annotation layer on the
-same sheet. The proposal's target is 200 labeled images per model; the current sampler
-splits the 400 evenly across requested counts and then alternates across model and
-correctness cells, so the per-model split is approximate rather than fixed.
+**Arm and reference labels.** The audit sample is 400 images: 200 SD1.5 + 200 SDXL,
+restricted to the main arm (numeral phrasing, plain table, no layout), with 28-29 images
+per requested count N per model (56-58 pooled per N) over the seven counts 2, 3, 4, 5, 6,
+8, 10 of `countprobe/prompts.py:COUNTS`. `scripts/make_label_sample.py` builds it by
+round-robining over the ten categories within each N and taking the deterministic lowest
+2-3 seeds per prompt, then shuffling with seed 0; `scripts/make_label_sheets.py` renders
+blind contact sheets showing only image, category and image id, so N is hidden. The
+mapping is in `results/labels/sample.csv` (combined), `sample_sd15.csv` and
+`sample_sdxl.csv`. The 400 reference counts were produced by a **single AI annotator**
+blind to N; they are **AI reference labels**, not human labels. There is no second
+annotator, no adjudication, no human validation and no inter-human kappa; the proposal's
+criterion of at least 400 human labels with kappa >= 0.6 and documented adjudication was
+**not met**. The sample is main-arm only, deterministic lowest seeds, not proportional to
+the bank and not correctness-enriched; it therefore cannot validate RQ4, ICC or
+reachability. This departs from the proposal's plan (400 human labels, 200 per model,
+stratified over N and judge-human disagreement, two annotators, exact count plus
+instance-level error types); the instance-level error types were not annotated.
+
+**Blind labeling tooling.** `countprobe/label_tool.py` is now a blind offline sheet and an
+alternative main-arm sampler. `--sample` reads an existing mapping (read-only; never
+overwrites tracked sample files) and renders cards showing only an opaque `image_id`, the
+category and an opaque alias (`blind_images/img_XXXX.png`); N, model, prompt_id, seed,
+phrasing, scene, layout and original filename are absent from the HTML and its attributes.
+`--from-run` builds a new main-arm sample from a run directory, splits the total evenly
+across models and requested counts, prefers a half-and-half mix of YOLO-correct and
+YOLO-wrong images inside each model x N cell, writes an explicit `--sample-out` mapping
+(required; refuses to overwrite unless `--force`), and emits the sheet. That proposed
+sampler is **not** how the committed sample was drawn: the committed labels come from
+`scripts/make_label_sample.py` + `make_label_sheets.py` (deterministic lowest seeds, not
+correctness-enriched), whereas `label_tool --from-run` would be correctness-balanced. Use
+`label_tool --sample` to render the committed mapping. `scripts/assemble_labels.py` joins
+raw `image_id,human_count` files to paired sample mappings (repeatable `--raw`/`--sample`),
+checks duplicate or unknown ids, and writes the labels contract; the committed two-model
+labels are rebuilt from `raw_A.csv` + `sample_sd15.csv` and `raw_B.csv` + `sample_sdxl.csv`
+with `--annotator A`.
 
 **Code.**
 
 - `countprobe/judges.py`, `count_at_thresholds()`: one detection pass at the lowest
   confidence threshold, with counts at every requested threshold derived from the same
   boxes (`--confs` defaults to 0.15, 0.25, 0.5), written per image to `yolo_counts.jsonl`.
-  These are the measurements the audit checks; the module docstring now states that the
-  audit reverses the roles, with labels as the reference.
+  These are the measurements the audit checks; the module docstring states that the audit
+  reverses the roles, with AI reference labels as the reference.
 - `countprobe/audit.py`, the module that carries the arm. Run with
   `python -m countprobe.audit --labels results/labels/labels.csv`
   `--judge results/study/yolo_counts.jsonl --conf 0.25 --out results/study/audit`.
-  Inside: it loads the label table
-  (`load_labels()`, `aggregate_labels()`, one row per image and annotator, human count
-  averaged across annotators and rounded half up), checks the annotators against each
-  other (`annotator_agreement()`, so the calibration sample is validated before it is
-  trusted), joins labels to detector counts with the dropped rows counted rather than
-  silently discarded (`join_verified()`), and computes per-count statistics through
-  `stratum_row()` with `bootstrap_ci()`: exact agreement between detector and human,
-  detector and human exact rates, the paired judge-minus-human difference, signed bias,
-  MAE, Cohen's κ, and quadratic weighted κ, all with percentile bootstrap intervals
-  resampling images within a stratum. `sensitivity()` then fits the N-trend of the exact
-  rate separately for detector and human on the same labeled images and returns a written
-  verdict; `bias_correction()` applies the measured per-count bias to the unlabeled
-  images.
-- `countprobe/label_tool.py`: the human side of the arm, and the sampling design in code.
-  `build_sample()` samples K images per requested count (K is `--total` split evenly
-  across counts, about 57 per count at 400 total), round-robins across model and detector
-  correctness cells inside each count, and uses `pred_at_conf()` to read the detector
-  count at the chosen threshold. `render_html()` writes one self-contained offline HTML
-  labeling sheet (`--per-page` cards per page, no server and no network), and its
-  "Download CSV" button emits exactly the contract `audit.load_labels()` reads
-  (`image, prompt_id, model, n, category, seed, phrasing, scene, layout, annotator,
-  human_count`). Full run:
+  Inside: `load_labels()` / `aggregate_labels()` read the AI reference labels (legacy
+  `human_count` and `human_*` names are kept for backward compatibility; one row per image
+  and annotator, averaged and rounded half up if multiple annotators); `annotator_agreement()`
+  reports that agreement is not estimable with a single annotator; `join_verified()` joins
+  labels to detector counts and counts dropped rows rather than discarding them silently;
+  `stratum_row()` with `bootstrap_ci()` computes per-N exact agreement, judge and
+  reference exact rates, the paired judge-minus-reference difference, signed bias, MAE,
+  Cohen's kappa and quadratic weighted kappa with prompt-cluster bootstrap intervals
+  (resampling `(model, prompt_id)` clusters within each model x N stratum, keeping all
+  images of a selected prompt). `sensitivity()` fits the N-trend of the exact rate
+  separately for detector and reference on the same labeled images and returns a written
+  verdict; `response_curve` reports the detector and reference per-N means, their OLS
+  slopes, and a paired cluster-bootstrap interval for label-minus-detector; `bias_correction()`
+  applies the measured per-count bias to unlabeled images as a crude first-order check.
+- `countprobe/analyze_reliability.py`: the analysis re-run where needed. It fits the
+  response slope as OLS on prompt means with prompt-cluster bootstrap CIs, computes ICC(1)
+  per N and pooled with prompt-cluster CIs, reachability and success@k with Wilson and
+  cluster-bootstrap intervals, matched-k = 8 reachability, held-out success@k scored on
+  the untouched last 8 seeds (SD1.5 only), and exact one-sided 95% Clopper-Pearson
+  zero-success bounds (17.1% for 0/16, 31.2% for 0/8; not the rule of three). With
+  `--labels` it also writes the AI reference-label overlay (`human_overlay.png`; filename
+  kept for compatibility).
+- `countprobe/label_tool.py` and `scripts/assemble_labels.py`: described above; the sheet's
+  "Download CSV" button emits `image_id,annotator,human_count`, and image aliases are
+  copies, not links to the original filenames.
+- `scripts/threshold_sensitivity.py`: re-runs the reliability, audit (accuracy and
+  response-curve) and intervention analyses at 0.15/0.25/0.5 from the stored counts and
+  writes `results/study/threshold_sensitivity.json`.
+- `countprobe/contact_sheet.py`: labeled contact sheets (`sheet_all.png`, `sheet_n{N}.png`)
+  captioned with N, seed and category for viewing; it is a viewing aid, not the labeler of
+  record (the blind sheets hide N).
 
-  ```bash
-  python -m countprobe.label_tool --from-run --run results/study \
-      --out results/labels/sheet.html --total 400 --conf 0.25 --seed 0
-  ```
-- `countprobe/analyze.py`, `summarize()`: the detector-side baseline the audit is compared
-  against, since it already reports exact rate and signed bias by N
-  (`accuracy_vs_n.png`, `count_distribution.png`).
-- `countprobe/analyze_reliability.py`, `load()` and `icc_oneway()`: the analysis that is
-  re-run when the count series is swapped for a bias-corrected series, so the slope, ICC
-  and reachability are recomputed rather than argued about.
-- `countprobe/contact_sheet.py`: labeled contact sheets (`sheet_all.png`,
-  `sheet_n{N}.png`) captioned with N, seed and category, to make hand counting practical.
-  It is a viewing aid, not the labeler of record.
+**Analysis run.** The pipeline is complete and the numbers are in `results/study/audit/`.
+The final order is:
 
-**Analysis run.** Three steps, in order. (1) Build the stratified sample and the labeling
-sheet with `python -m countprobe.label_tool --from-run ...`. (2) Once the sheet comes
-back, run the audit on it: `python -m countprobe.audit --labels results/labels/labels.csv
---judge results/study/yolo_counts.jsonl --conf 0.25 --out results/study/audit`. (3) Re-run
-`python -m countprobe.analyze_reliability` on the bias-corrected count series.
-**Pending:** generation and labeling are not done, so the audit has not produced numbers.
-The pipeline runs; only the inputs are missing.
+```bash
+# build the committed sample + blind sheets (or use make_label_sample/make_label_sheets)
+bash scripts/prepare_labels.sh                 # SD1.5: waits for 1,120 images
+MODEL=sdxl bash scripts/prepare_labels.sh      # SDXL: waits for 560 images
+python -m countprobe.label_tool --sample results/labels/sample.csv \
+    --out results/labels/sheet.html            # blind sheet for the committed mapping
+
+# rebuild labels.csv from the raw annotator CSVs and paired sample mappings
+python -m scripts.assemble_labels \
+    --raw results/labels/raw_A.csv --sample results/labels/sample_sd15.csv \
+    --raw results/labels/raw_B.csv --sample results/labels/sample_sdxl.csv \
+    --annotator A --out results/labels/labels.csv
+
+# audit, threshold sensitivity and reliability overlay
+python -m countprobe.audit --labels results/labels/labels.csv \
+    --judge results/study/yolo_counts.jsonl --conf 0.25 --out results/study/audit
+python scripts/threshold_sensitivity.py
+python -m countprobe.analyze_reliability --run results/study --conf 0.25 \
+    --labels results/labels/labels.csv
+```
 
 **Deliverable.**
 
-- `audit_by_n.csv`: one row per requested count, pooling the two models, with number of
-  images, exact agreement and its interval, detector and human exact rates, paired
-  judge-minus-human difference, signed bias with interval, MAE, κ, weighted κ, and the raw
-  and bias-corrected rates for the unlabeled images at that count.
-- `judge_vs_human_by_n.png`: detector and human exact-count rate against N with 95%
-  intervals, which is the TA's hypothesis (detector error rising with count) made directly
-  readable instead of being inferred from one aggregate number.
-- `judge_bias_by_n.png`: signed bias (judge minus human) by N, with interval.
-- `agreement_by_n.png`: exact agreement, κ and weighted κ by N.
-- `audit.json`: the same numbers plus a `sensitivity` block that holds the two fitted
-  slopes (detector and human, with intervals), the paired slope difference, the Spearman
-  correlations, whether the headline claim is supported under each instrument, and a
-  written verdict, one of "not robust, the N-trend flips with the counting instrument",
-  "same direction but the slope differs", or "same direction, detector error does not
-  explain the trend".
-- `audit_by_category.csv`: the same headline numbers per category, secondary, because a
-  detector may fail on a category rather than on a count.
+- `results/study/audit/audit_by_n.csv`: one row per requested count, pooling the two models
+  (56-58 labelled images per count), with exact agreement and its interval, judge and
+  reference exact rates, paired judge-minus-reference difference, signed bias with
+  interval, MAE, kappa, weighted kappa, and the raw and bias-corrected rates for the
+  unlabeled images at that count.
+- `results/study/audit/response_curve_by_n.csv`: per model x N detector and reference
+  means, exact rates, their OLS slopes and the paired label-minus-detector slope
+  difference with interval.
+- `judge_vs_human_by_n.png` (filename kept for compatibility; YOLO vs the AI reference
+  labels), `judge_bias_by_n.png` and `agreement_by_n.png`.
+- `results/study/audit/audit.json`: overall, per-N and per-category numbers plus a
+  `sensitivity` block (judge and reference slopes with intervals, paired slope
+  difference, Spearman correlations, direction, verdict) and a `response_curve` block
+  (per-model detector/reference means, slopes, paired slope differences, N = 10 means).
+- `results/study/audit/audit_by_category.csv`: the same headline numbers per category,
+  secondary, because a detector may fail on a category rather than on a count.
+- `results/study/reliability/human_overlay.png` (filename kept for compatibility): mean
+  counted objects under YOLO and the AI reference labels.
 
-**Report section.** "Detector calibration and sensitivity" (working title, provisional
-numbering; it expands section 2.3 of `docs/proposal.md` and reports item 5 of the expected
-results list).
+**What the audit found.** Detector counts equal the AI reference count on 0.50 of images
+(95% CI [0.46, 0.55]); mean signed bias is -0.77 objects (CI [-1.15, -0.45]) and MAE is
+1.43. Bias grows from -0.14 objects at N = 2 to -2.72 at N = 10 (MAE 0.32 -> 3.55), and
+exact agreement falls from 0.77 to 0.21. Detector-reference kappa is 0.57 [0.48, 0.65]
+and quadratic-weighted kappa 0.79 [0.71, 0.88]; these are agreement with the AI reference
+labels, not inter-human agreement. The paired judge-minus-reference exact-rate difference
+is +0.0175 [-0.0226, 0.0596] overall and its interval includes 0 at every count. The
+exact-accuracy N-trend survives the change of instrument: the judge slope is -0.0605
+[-0.0765, -0.0426], the reference slope -0.0633 [-0.0779, -0.0486], and their difference
+is +0.0028 [-0.0129, 0.0183] (includes 0); the verdict is "same direction (decreasing)".
+The response curve is detector-dependent: on the labelled subset the reference means rise
+at 1.27 [0.97, 1.65] objects per requested object on SD1.5 and 1.48 [1.15, 1.94] on SDXL,
+against detector subset slopes of 0.93 [0.67, 1.20] and 1.24 [1.00, 1.51]; paired
+label-minus-detector slope differences are +0.34 [0.07, 0.64] and +0.24 [0.03, 0.54]. At
+N = 10 on the labelled subset the reference means are 11.69 (SD1.5) and 14.62 (SDXL)
+against detector means of 8.76 and 12.10. The full main-arm detector slopes are 0.89
+[0.70, 1.10] and 1.28 [1.06, 1.53].
+The SD1.5 reference slope interval includes 1, so we do not claim a universal
+"within 1.3 objects" result. Threshold sensitivity confirms the accuracy-trend conclusion
+at 0.15/0.25/0.5 (judge-minus-reference slope differences +0.0063 [-0.0084, 0.0213],
++0.0028 [-0.0129, 0.0183], +0.0026 [-0.0128, 0.0191], all including 0), and the
+response-curve distortion at 0.25/0.5 (+0.339 [0.071, 0.635] / +0.238 [0.033, 0.543] and
++0.515 [0.203, 0.923] / +0.463 [0.155, 0.910]) but not at 0.15 (+0.189 [-0.030, 0.419]
+SD1.5, +0.115 [-0.069, 0.365] SDXL). The primary threshold 0.25 was chosen for the
+reported analyses but was not pre-registered.
+
+**Report section.** "Detector audit and sensitivity" (it expands section 2.3 of
+`docs/proposal.md` and reports item 5 of the expected results list).
 
 ### (c) What this does not settle
 
-- 400 labels is under 10% of the 4,480-image bank, roughly 200 per model. It can estimate
-  a per-count rate and bias, not certify every prompt, and it cannot certify counts that
-  are unrepresented in the labeled set.
-- The label-based re-measurement is aggregate. With roughly 200 labeled images per model,
-  spread over 7 counts and 10 categories, the human counts support the N-trend and the
-  agreement statistics, not a per-prompt reachability estimate; reachability at k = 16 stays a
-  detector-based quantity and is reported with that caveat.
-- The labeled subset is deliberately enriched: the sampler round-robins across detector
-  correctness, so detector-wrong images are over-represented relative to the bank. That is
-  the right design for κ and for finding failure modes, but it means the exact rates on
-  the labeled subset are not bank-wide rates. The audit therefore reports the labeled
-  rates and the unlabeled rates side by side (`unlabeled_judge_exact` and
-  `unlabeled_corrected_exact` per count) instead of substituting one for the other.
-- `audit_by_n.csv` pools the two models at each count. A per-model split is needed before
-  any drift is attributed to one model rather than to the detector in general.
-- At N = 4 and 8 the labeled pool can include images from the phrasing and scene arms,
-  because the sampler draws from the whole generated bank. The human-measured N-trend at
-  those counts therefore averages over conditions. The bias correction stays internally
-  consistent, since it subtracts the same per-count bias from the same bank, but that bias
-  is an average over conditions rather than a main-grid-only estimate.
+- The 400 labels are 200 per model and 28-29 per requested count per model (56-58 pooled
+  per N): 14.3% of the 2,800-image bank and 23.8% of the 1,680-image main arm. They can
+  estimate a per-count rate and bias; they cannot certify every prompt or counts
+  unrepresented in the labeled set.
+- The labels are **AI reference labels from one AI annotator**, not human labels. There
+  is no human validation, no inter-human kappa and no adjudication; the proposal's
+  criterion of at least 400 human labels with kappa >= 0.6 and documented adjudication was
+  not met. The reported kappa (0.57) is detector-reference agreement, not agreement
+  between people. The audit cannot show that a human, or a second annotator, would agree
+  with the labels, and the labels do not establish human ground truth.
+- Because the labels are main-arm only (numeral, plain, no layout), they cannot validate
+  RQ4 (phrasing, scene, layout), ICC or reachability. The label-based N-trend and
+  agreement statistics are therefore about the main arm. Reachability and ICC remain
+  detector-based quantities; matched-k = 8 reachability, the exact 0/16 and 0/8 bounds and
+  the SD1.5-only held-out check are documented in the report and in section TA-2(c).
+- The committed sample is not correctness-enriched and not proportional: within each N it
+  takes the deterministic lowest 2-3 seeds per prompt and makes no random draw from the
+  whole bank. The exact rates on the labeled subset are therefore not bank-wide rates;
+  the audit reports the labeled rates and the unlabeled rates side by side
+  (`unlabeled_judge_exact` and `unlabeled_corrected_exact` per count) instead of
+  substituting one for the other. A different `label_tool --from-run` sample would be
+  correctness-balanced and not comparable to these labels.
+- `audit_by_n.csv` pools the two models at each count (56-58 images). Per-model response
+  curves, slopes and paired label-minus-detector differences are reported separately in
+  `response_curve_by_n.csv` and `audit.json`; the pooled rows are not a per-model
+  agreement claim.
+- Because the labels are main-arm only, the N = 4 and N = 8 strata are not contaminated by
+  the phrasing or scene arms. The tradeoff is that the labels say nothing about those
+  intervention arms.
 - Bias correction is first-order: it subtracts the measured mean bias at each N and
   assumes that bias is additive and constant there. The audit states this and reports the
   corrected rate next to the raw one, never instead of it.
-- Merge errors at high counts are hard for humans too. If two instances touch, the label
-  itself is contestable, so the audit measures agreement between two fallible annotations,
-  not truth. That is why κ (undefined in degenerate strata, and reported as such) and
-  weighted κ are reported rather than a bare accuracy.
-- It does not make the high-count results detector-free. If the audit shows drift at
-  N ≥ 8, the honest outcome is a narrower claim about high counts plus a corrected
-  headline number, not a repaired experiment.
+- Merge errors and occlusion at high counts are hard for the AI annotator too. If two
+  instances touch, the reference count itself is contestable, so the audit measures
+  agreement between two fallible annotations, not truth. That is why the paired
+  differences and slope comparisons carry the argument rather than a bare accuracy, and
+  why per-count kappa (undefined in degenerate strata and unstable at high N, e.g. -0.11
+  at N = 8) and weighted kappa are reported with that caveat.
+- It does not make the high-count results detector-free. The exact-accuracy trend survives
+  under the AI reference labels, but the response curve at high N is detector-dependent
+  (reference slopes 1.27/1.48 against full main-arm detector slopes 0.89/1.28), and the
+  distortion is robust at 0.25/0.5 but not at 0.15. Without human validation, this is a
+  narrower claim than the proposal's "human labels win" criterion, not a repaired
+  experiment.
 
 ---
 
@@ -193,19 +283,23 @@ template per idea.
 ### (b) The concrete change
 
 **Arms.** The suite went from 3 phrasings to 5, and from 1 scene to 3 scene-complexity
-levels, as two new arms in `countprobe/design.py:DESIGNS`:
+levels, as two new arms in `countprobe/design.py:DESIGNS`; the layout arm uses a
+"arranged in a single row" hint:
 
-| Arm | Grid | Prompts | Seeds | Question it answers |
-|---|---|---|---|---|
-| `main` | 10 categories × 7 counts × numeral × plain | 70 | 16 | headline reliability analysis |
-| `phrasing` | 10 categories × {4, 8} × 4 extra templates × plain | 80 | 8 | does the surface form of the request move the count |
-| `scene` | 10 categories × {4, 8} × numeral × {cluttered, realistic} | 40 | 8 | does scene complexity cost count fidelity |
-| `layout` | 10 categories × {4, 8} × numeral × plain, single row | 20 | 8 | can a spatial hint change the count |
+| Arm | Grid | Prompts | Seeds | Images (SD1.5) | Question it answers |
+|---|---|---|---|---|---|
+| `main` | 10 categories × 7 counts × numeral × plain | 70 | 16 | 1,120 | headline reliability analysis |
+| `phrasing` | 10 categories × {4, 8} × 4 extra templates × plain | 80 | 8 | 640 | does the surface form of the request move the count |
+| `scene` | 10 categories × {4, 8} × numeral × {cluttered, realistic} | 40 | 8 | 320 | does scene complexity cost count fidelity |
+| `layout` | 10 categories × {4, 8} × numeral × plain, single row | 20 | 8 | 160 | can a spatial hint change the count |
 
 The reference cell (numeral, plain, N in {4, 8}) is already in `main` at k = 16, so the
 intervention arms only add the cells they are about; prompts appearing in two arms are
-generated once, with the larger seed budget. Per the module docstring this is 2,240 unique
-images per model, 4,480 for SD1.5 plus SDXL.
+generated once, with the larger seed budget. That gives **2,240 unique images for SD1.5
+across all four arms**, plus **560 images for SDXL on the main arm only (k = 8)**, for
+**2,800 images in total**. The SDXL intervention arms were not generated, so the total
+stays 2,800 rather than the full both-models four-arm grid (D1/D8 in
+`docs/deviations.md`).
 
 **Code.**
 
@@ -229,31 +323,61 @@ images per model, 4,480 for SD1.5 plus SDXL.
   deterministic seeds, so the new cells are reproducible and comparable to `main`.
 - `countprobe/design.py:study_prompts()` deduplicates across arms and keeps the larger
   seed budget, and `describe()` prints the per-arm prompt and image counts.
+- `countprobe/analyze_interventions.py`: paired contrasts (pooled and per N in {4, 8})
+  on exact rate, mean count and images per success, against the numeral/plain/no-layout
+  reference cell, paired on category × N with a 95% prompt-cluster bootstrap. The joint
+  effectiveness rule and the 2x decision rule are post-hoc heuristics, not pre-registered;
+  untested cells are marked `tested=false` / `not tested`. A run with `--conf 0.15` or
+  `0.5` (or `scripts/threshold_sensitivity.py`) re-estimates the same contrasts.
 
-**Analysis run.** `python -m countprobe.analyze_reliability --run results/<arm>_<model>
---conf 0.25`, once per arm and per model. It returns, per model and requested count,
-`mean_count`, `exact_rate`, `reachable_rate`, the `success@k` curve and
-`images_per_success` (`reliability_summary.csv`), plus the bootstrapped slope
-(`slope_with_ci()`), the ICC (`icc_oneway()`) and the stable-wrong-mode share
-(`reliability.json`), with `response_curve.png`, `reachability.png` and
-`success_at_k.png`. The phrasing and scene effects are then read as paired contrasts
-against the numeral/plain reference cell (same category, same N) on both intercept and
-slope, and compared on `images_per_success`. The explicit contrast step is analysis code
-still to be written; the arms, the per-arm statistics and the cost column it consumes are
-in place. **Pending:** no arm has been generated yet, so no contrast has been estimated.
+**Analysis run.** The pipeline is complete; the intervention arms have been generated and
+analysed. The final
+commands are `python -m countprobe.analyze_interventions --run results/study --conf 0.25`
+for the primary table, and `python scripts/threshold_sensitivity.py` for the 0.15/0.25/0.5
+sensitivity. The outputs are in `results/study/interventions/` (`interventions.json`,
+`interventions_by_arm.csv`, `decision_rule.md`, and the figures) and
+`results/study/threshold_sensitivity.json`. Reliability is produced by
+`python -m countprobe.analyze_reliability --run results/study --conf 0.25 --labels
+results/labels/labels.csv`; its `reliability_summary.csv` and `reliability.json` carry
+mean count, exact rate, reachability, success@k, images per success, the OLS slope,
+ICC and stable-wrong-mode share.
+
+**What the intervention arms found.** All contrasts are exploratory (no multiplicity
+correction), cover **SD1.5 at N = 4 and N = 8 only**, and use YOLO counts. At the primary
+threshold 0.25, **no pooled level and no per-N cell meets the post-hoc joint effectiveness
+rule** (both the exact-rate and mean-count 95% intervals exclude 0). Individual contrasts
+still show what the prompts move: "exactly N" raises the mean count (pooled +1.40
+[0.49, 2.42]; +1.8 objects at N = 8 [0.02, 3.67]) while exact rate is unchanged; a
+cluttered scene lowers the mean count (pooled -1.37 [-2.47, -0.43]; -2.6 at N = 8
+[-4.52, -1.14]); casual phrasing lowers the N = 4 exact rate by about 10 percentage points
+[-17, -2.5]; and the row hint lowers the N = 8 exact rate by about 8 points [-15, -2.5].
+Casual phrasing meets the joint heuristic at 0.15 (pooled and at N = 8) but not at 0.25 or
+0.5, so it is not robust. Under the post-hoc 2x decision rule, no prompt-side remedy is
+recommended over retrying; alternatives can be slightly cheaper per success — N = 4 retry
+0.300 exact / 3.3 images vs cluttered 0.3125 / 3.2; N = 8 retry 0.09375 / 10.7 vs word or
+realistic 0.125 / 8.0 — but are below 2x, so the heuristic keeps retry. "Keep retry" does
+not mean retry is free. Cells without prompt-side remedies (SD1.5 at N = 2, 3, 5, 6, 10;
+every SDXL cell) were not tested and are marked as such in `decision_rule.md`.
 
 **Deliverable.**
 
-- Figure: response curves by phrasing and by scene level against the numeral/plain
-  reference, with the identity line (`response_curve.png` per arm, combined in the
-  report).
-- Table: paired contrasts at N in {4, 8}, with intervals, on intercept and slope.
-- Table: `images_per_success` for each remedy (retry, rephrase, change the scene, use a
-  layout), which is what turns the contrast into a recommendation, and the same quantity
-  the deck's "retrying vs. new phrasing vs. grid" box promises.
+- `results/study/interventions/interventions.json`: paired contrasts for phrasing, scene
+  and layout (pooled and per N = 4, 8) on exact rate, mean count and images per success,
+  with intervals, plus the post-hoc effectiveness verdicts and the 2x decision rows with
+  tested/untested flags.
+- `results/study/interventions/interventions_by_arm.csv`: per model × arm level × N
+  summaries (mean count, exact/over/under rates, between/within-prompt spread, images per
+  success, success@4/success@8).
+- `results/study/interventions/decision_rule.md`: the generated remedy table and the
+  explicit post-hoc policy rule, marking untested cells and showing retry and best
+  alternative costs separately.
+- Figures: `interventions_exact_rate.png`, `interventions_mean_count.png`,
+  `scene_effect.png` and `cost_of_remedies.png`.
+- `results/study/threshold_sensitivity.json`: the same contrasts re-estimated at 0.15,
+  0.25 and 0.5.
 
-**Report section.** "Prompt and scene coverage" (working title, provisional numbering;
-extends section 2.2 of `docs/proposal.md` and feeds RQ4 and the decision rule).
+**Report section.** "Prompt and scene coverage" (it extends section 2.2 of
+`docs/proposal.md` and feeds RQ4 and the decision rule).
 
 ### (c) What this does not settle
 
@@ -263,10 +387,25 @@ extends section 2.2 of `docs/proposal.md` and feeds RQ4 and the decision rule).
   they carry our idea of what "casual" means.
 - Each category has exactly one realistic location sentence, so the scene effect is
   entangled with that one sentence. A rigor test would need two locations per category.
-- The new cells run at k = 8 seeds, not 16. That coarsens the reachability claim there:
-  a prompt that fails all 8 seeds has a 95% upper bound of about 37% by the rule of three,
-  against about 19% at k = 16. So the phrasing and scene arms support comparisons of
-  counts and costs, not strong unreachability claims.
+- The new cells run at k = 8 seeds, not 16. A prompt that fails all 8 seeds has an exact
+  one-sided 95% Clopper-Pearson upper bound of **31.2%** on its per-seed success
+  probability (17.1% for 0/16), not the rule of three (37% / 19%). So the phrasing and
+  scene arms support comparisons of counts and costs, not strong unreachability claims.
+  Reachability at matched k = 8 is 0.829 [0.724, 0.899] for both models (SD1.5's first 8
+  seeds; SDXL's only 8), and SD1.5's average over all 8-seed subsets is 0.783 [0.712,
+  0.848], so SDXL is not worse at equal budget. The held-out success check exists only
+  for SD1.5, which has 16 seeds per prompt.
+- RQ4 is measured on **SD1.5 at N = 4 and N = 8 only** and uses **YOLO counts only**. No
+  prompt-side remedies were run for SDXL or for the other requested counts, so those
+  cells are untested and no recommendation is made for them. The labels are main-arm
+  only and are AI reference labels, not human labels, so they cannot validate the
+  intervention arms, ICC or reachability; there is no human validation and the
+  proposal's human-label/kappa >= 0.6/adjudication criterion was not met.
+- The effectiveness verdict is not robust to the detector threshold: casual phrasing
+  meets the post-hoc joint heuristic at 0.15 but not at 0.25 or 0.5, and no level meets
+  it at 0.25. The joint effectiveness rule and the 2x decision rule are post-hoc
+  heuristics, not pre-registered, and all contrasts are exploratory without multiplicity
+  correction.
 - The categories remain the ten COCO classes that the detector can count
   (`countprobe/prompts.py:CATEGORIES`), prompts are English only, and the models are the
   two open ones that fit an 8 GB laptop GPU. Real-world coverage is improved, not
@@ -278,12 +417,14 @@ extends section 2.2 of `docs/proposal.md` and feeds RQ4 and the decision rule).
 
 | Comment | Experiment arm | Code | Deliverable (figure / table) | Report section (working title) |
 |---|---|---|---|---|
-| TA-1 | calibration sample over the generated bank: 400 hand labels, quota split evenly across requested counts | `countprobe/label_tool.py` (sample and sheet), `countprobe/audit.py` (agreement and sensitivity), against `countprobe/judges.py` and `countprobe/analyze.py` | Fig. detector and human exact rate versus N, plus signed bias versus N; Table per count of agreement, bias, MAE, κ, weighted κ; sensitivity verdict on the N-trend | Detector calibration and sensitivity |
-| TA-2 | `phrasing` arm (4 extra templates, N in {4, 8}) and `scene` arm (2 extra scene levels, N in {4, 8}), k = 8, against the numeral/plain k = 16 reference | `countprobe/prompts.py` (`PHRASINGS`, `SCENES`, `REAL_LOCATIONS`, `prompt_text`), `countprobe/design.py` (`phrasing`, `scene`) | Fig. response curves by phrasing and scene; Table paired contrasts on intercept and slope; Table images per success per remedy | Prompt and scene coverage |
+| TA-1 | AI reference-label audit sample (main arm only): 400 images, 200 per model, 28-29 per N per model, deterministic lowest 2-3 seeds per prompt; single AI annotator blind to N | `scripts/make_label_sample.py`, `scripts/make_label_sheets.py`, `countprobe/label_tool.py` (blind sheet), `countprobe/audit.py` (agreement, response curve, sensitivity), `scripts/threshold_sensitivity.py`, against `countprobe/judges.py` and `countprobe/analyze_reliability.py` | Fig. detector vs AI reference exact rate and signed bias vs N, plus agreement; Table per count of agreement, bias, MAE, kappa, weighted kappa; response-curve comparison; sensitivity verdict and threshold sensitivity appendix | Detector audit and sensitivity |
+| TA-2 | `phrasing` (4 extra templates, N in {4, 8}), `scene` (2 extra levels, N in {4, 8}) and `layout` (single row, N in {4, 8}) arms, k = 8, SD1.5 only, against the numeral/plain/no-layout k = 16 reference | `countprobe/prompts.py` (`PHRASINGS`, `SCENES`, `REAL_LOCATIONS`, `prompt_text`), `countprobe/design.py`, `countprobe/analyze_interventions.py` | Fig. response curves by phrasing and scene; Table paired contrasts (pooled and N = 4, 8) on exact rate and mean count; Table images per success per remedy with the post-hoc 2x decision rule | Prompt and scene coverage |
 
 Both rows feed the same closing deliverable, the decision rule (retry, rephrase, change the
 scene, or use a layout), because both comments are asking whether the recommendation is
-robust rather than only whether the headline number is.
+robust rather than only whether the headline number is. The joint effectiveness rule and
+the 2x decision rule are post-hoc heuristics, not pre-registered, and RQ4 is measured on
+SD1.5 at N = 4/8 only.
 
 ---
 
@@ -291,16 +432,20 @@ robust rather than only whether the headline number is.
 
 | Item | Status | Where it landed |
 |---|---|---|
-| Stratified 400-image sample and labeling sheet | done | `results/labels/sample.csv`, `scripts/make_label_sample.py`, `scripts/make_label_sheets.py`, `countprobe/label_tool.py` |
-| 400 hand labels, 200 per model, 28-29 per requested count | done | `results/labels/labels.csv`; agreement, bias, MAE and kappa per count in `results/study/audit/audit.json` |
-| Detector sensitivity re-analysis | done | `results/study/audit/audit.json` (sensitivity verdict) and section 3 of the report; the accuracy trend survives, the response slope does not |
-| `phrasing` arm (4 extra templates) | done | 640 images; paired contrasts in `results/study/interventions/interventions.json` and section 5.1 |
-| `scene` arm (2 extra levels) | done | 320 images; same files |
-| `layout` arm | done | 160 images; same files |
-| Paired-contrast step for RQ4 | done | `countprobe/analyze_interventions.py` (bootstrap over prompts, paired on category x N) |
+| Stratified 400-image main-arm sample and blind labeling sheet | done | `results/labels/sample.csv`, `sample_sd15.csv`, `sample_sdxl.csv`; `scripts/make_label_sample.py`, `scripts/make_label_sheets.py`; `countprobe/label_tool.py` (blind sheet; alternative correctness-balanced sampler) |
+| 400 AI reference labels, 200 per model, 28-29 per N per model (AI annotator, main arm, deterministic lowest seeds; not human labels) | done | `results/labels/labels.csv` (raw files `raw_A.csv`, `raw_B.csv`); agreement, bias, MAE and kappa per count in `results/study/audit/audit.json`. Proposal human-label/kappa >= 0.6/adjudication criterion not met; no inter-human kappa |
+| Detector audit and sensitivity re-analysis | done | `results/study/audit/audit.json` (sensitivity + response_curve blocks), `audit_by_n.csv`, `response_curve_by_n.csv`, figures; the exact-accuracy trend keeps its direction and its slope difference CI includes 0; the response curve is detector-dependent. AI reference labels, not human labels |
+| Threshold sensitivity | done | `results/study/threshold_sensitivity.json` at 0.15/0.25/0.5; reliability and accuracy conclusions keep direction; response-curve distortion robust at 0.25/0.5 but not 0.15; primary 0.25 chosen for the reported analyses but not pre-registered |
+| Held-out and matched-k reachability | done | `results/study/reliability/heldout_success.csv` (untouched last 8 seeds; SD1.5 only), `reachability_matched.csv`; matched k = 8 is 0.829 [0.724, 0.899] for both models; 0/16 bound 17.1%, 0/8 bound 31.2% (exact Clopper-Pearson) |
+| `phrasing` arm (4 extra templates) | done | 640 SD1.5 images; exploratory paired contrasts in `results/study/interventions/interventions.json`; RQ4 is SD1.5 at N = 4/8 only |
+| `scene` arm (2 extra levels) | done | 320 SD1.5 images; same files |
+| `layout` arm | done | 160 SD1.5 images; same files |
+| Paired-contrast step for RQ4 | done | `countprobe/analyze_interventions.py` (bootstrap over prompts, paired on category × N; pooled and per-N exact-rate/mean-count contrasts; no intercept/slope treatment model; exploratory, no cell meets the joint rule at 0.25) |
 | Figures and report sections | done | `docs/figures/`, `docs/final_report.md`, `assets/final_talk.pptx` |
 
 The honest caveats from section (c) above still hold: five templates and three scenes are
 not the space of real prompts, each category has one realistic location sentence, the
-intervention cells run at k = 8, and all of it is measured on two open models that fit on
-one 8 GB laptop GPU.
+intervention cells run at k = 8 and only on SD1.5 at N = 4/8 with YOLO counts, and the
+400 labels are AI reference labels from one AI annotator (no human validation, no
+inter-human kappa, proposal criterion not met), so they cannot validate RQ4, ICC or
+reachability. All of it is measured on two open models that fit on one 8 GB laptop GPU.
