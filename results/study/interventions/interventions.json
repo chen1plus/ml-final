@@ -977,500 +977,780 @@
       "effective_any": false
     }
   },
-  "effectiveness_rule": "a level is effective when the 95% CI of its exact-rate contrast and the 95% CI of its mean-count contrast both exclude 0",
+  "effectiveness_rule": "post-hoc heuristic (not specified in the original proposal): a level is called effective when the 95% CI of its exact-rate contrast and the 95% CI of its mean-count contrast both exclude 0; contrasts are exploratory and no multiplicity correction is applied",
   "decision_rule": {
-    "rule": "a remedy is recommended only when its success probability is at least 2x the reference's; otherwise retry is kept",
+    "rule": "post-hoc policy heuristic (not specified in the original proposal): a remedy is recommended only when its empirical success probability is at least 2x the retry reference's; otherwise retry is kept. Cells where prompt-side remedies were not run are marked tested=false and retry is the reference; the 2x factor is a policy heuristic, not a cost-minimising rule",
     "factor": 2.0,
+    "factor_is_post_hoc_heuristic": true,
+    "rule_is_post_hoc_heuristic": true,
+    "tested_cells": [
+      {
+        "model": "sd15",
+        "n": 4
+      },
+      {
+        "model": "sd15",
+        "n": 8
+      }
+    ],
+    "untested_cells": [
+      {
+        "model": "sd15",
+        "n": 2
+      },
+      {
+        "model": "sd15",
+        "n": 3
+      },
+      {
+        "model": "sd15",
+        "n": 5
+      },
+      {
+        "model": "sd15",
+        "n": 6
+      },
+      {
+        "model": "sd15",
+        "n": 10
+      },
+      {
+        "model": "sdxl",
+        "n": 2
+      },
+      {
+        "model": "sdxl",
+        "n": 3
+      },
+      {
+        "model": "sdxl",
+        "n": 4
+      },
+      {
+        "model": "sdxl",
+        "n": 5
+      },
+      {
+        "model": "sdxl",
+        "n": 6
+      },
+      {
+        "model": "sdxl",
+        "n": 8
+      },
+      {
+        "model": "sdxl",
+        "n": 10
+      }
+    ],
     "rows": [
       {
         "model": "sd15",
         "n": 2,
+        "tested": false,
+        "tested_remedies": [],
         "remedies": {
           "retry": {
             "level": "numeral",
             "prob": 0.6125,
             "seeds_per_prompt": 16.0,
-            "images": 160
+            "images": 160,
+            "tested": true
           },
           "rephrase": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "change scene": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "layout": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           }
         },
         "reference_prob": 0.6125,
+        "retry_exact_rate": 0.6125,
+        "retry_images_per_success": 1.632653,
+        "best_alternative": null,
+        "best_alternative_level": null,
+        "best_alternative_exact_rate": null,
+        "best_alternative_images_per_success": null,
+        "best_alternative_to_retry_ratio": null,
         "cheapest": "retry",
         "cheapest_prob": 0.6125,
+        "cheapest_images_per_success": 1.632653,
         "recommended": "retry",
-        "recommendation": "keep retry: it has the highest success probability (0.61 per image)"
+        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.61 per image, 1.6 images/success)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
       },
       {
         "model": "sd15",
         "n": 3,
+        "tested": false,
+        "tested_remedies": [],
         "remedies": {
           "retry": {
             "level": "numeral",
             "prob": 0.38125,
             "seeds_per_prompt": 16.0,
-            "images": 160
+            "images": 160,
+            "tested": true
           },
           "rephrase": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "change scene": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "layout": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           }
         },
         "reference_prob": 0.38125,
+        "retry_exact_rate": 0.38125,
+        "retry_images_per_success": 2.622951,
+        "best_alternative": null,
+        "best_alternative_level": null,
+        "best_alternative_exact_rate": null,
+        "best_alternative_images_per_success": null,
+        "best_alternative_to_retry_ratio": null,
         "cheapest": "retry",
         "cheapest_prob": 0.38125,
+        "cheapest_images_per_success": 2.622951,
         "recommended": "retry",
-        "recommendation": "keep retry: it has the highest success probability (0.38 per image)"
+        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.38 per image, 2.6 images/success)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
       },
       {
         "model": "sd15",
         "n": 4,
+        "tested": true,
+        "tested_remedies": [
+          "rephrase",
+          "change scene",
+          "layout"
+        ],
         "remedies": {
           "retry": {
             "level": "numeral",
             "prob": 0.3,
             "seeds_per_prompt": 16.0,
-            "images": 160
+            "images": 160,
+            "tested": true
           },
           "rephrase": {
             "level": "collection",
             "prob": 0.2875,
             "seeds_per_prompt": 8.0,
-            "images": 80
+            "images": 80,
+            "tested": true
           },
           "change scene": {
             "level": "cluttered",
             "prob": 0.3125,
             "seeds_per_prompt": 8.0,
-            "images": 80
+            "images": 80,
+            "tested": true
           },
           "layout": {
             "level": "row",
             "prob": 0.275,
             "seeds_per_prompt": 8.0,
-            "images": 80
+            "images": 80,
+            "tested": true
           }
         },
         "reference_prob": 0.3,
+        "retry_exact_rate": 0.3,
+        "retry_images_per_success": 3.333333,
+        "best_alternative": "change scene",
+        "best_alternative_level": "cluttered",
+        "best_alternative_exact_rate": 0.3125,
+        "best_alternative_images_per_success": 3.2,
+        "best_alternative_to_retry_ratio": 1.041667,
         "cheapest": "change scene",
         "cheapest_prob": 0.3125,
+        "cheapest_images_per_success": 3.2,
         "recommended": "retry",
-        "recommendation": "keep retry: change scene reaches 0.31 vs the reference's 0.30, below 2x the reference"
+        "recommendation": "under the 2x post-hoc policy heuristic, keep retry: best alternative change scene (cluttered) has exact rate 0.31 vs retry 0.30 (1.04x, below 2x); best alternative is cheaper in images/success (3.2 vs 3.3)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
       },
       {
         "model": "sd15",
         "n": 5,
+        "tested": false,
+        "tested_remedies": [],
         "remedies": {
           "retry": {
             "level": "numeral",
             "prob": 0.24375,
             "seeds_per_prompt": 16.0,
-            "images": 160
+            "images": 160,
+            "tested": true
           },
           "rephrase": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "change scene": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "layout": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           }
         },
         "reference_prob": 0.24375,
+        "retry_exact_rate": 0.24375,
+        "retry_images_per_success": 4.102564,
+        "best_alternative": null,
+        "best_alternative_level": null,
+        "best_alternative_exact_rate": null,
+        "best_alternative_images_per_success": null,
+        "best_alternative_to_retry_ratio": null,
         "cheapest": "retry",
         "cheapest_prob": 0.24375,
+        "cheapest_images_per_success": 4.102564,
         "recommended": "retry",
-        "recommendation": "keep retry: it has the highest success probability (0.24 per image)"
+        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.24 per image, 4.1 images/success)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
       },
       {
         "model": "sd15",
         "n": 6,
+        "tested": false,
+        "tested_remedies": [],
         "remedies": {
           "retry": {
             "level": "numeral",
             "prob": 0.1625,
             "seeds_per_prompt": 16.0,
-            "images": 160
+            "images": 160,
+            "tested": true
           },
           "rephrase": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "change scene": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "layout": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           }
         },
         "reference_prob": 0.1625,
+        "retry_exact_rate": 0.1625,
+        "retry_images_per_success": 6.153846,
+        "best_alternative": null,
+        "best_alternative_level": null,
+        "best_alternative_exact_rate": null,
+        "best_alternative_images_per_success": null,
+        "best_alternative_to_retry_ratio": null,
         "cheapest": "retry",
         "cheapest_prob": 0.1625,
+        "cheapest_images_per_success": 6.153846,
         "recommended": "retry",
-        "recommendation": "keep retry: it has the highest success probability (0.16 per image)"
+        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.16 per image, 6.2 images/success)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
       },
       {
         "model": "sd15",
         "n": 8,
+        "tested": true,
+        "tested_remedies": [
+          "rephrase",
+          "change scene",
+          "layout"
+        ],
         "remedies": {
           "retry": {
             "level": "numeral",
             "prob": 0.09375,
             "seeds_per_prompt": 16.0,
-            "images": 160
+            "images": 160,
+            "tested": true
           },
           "rephrase": {
             "level": "word",
             "prob": 0.125,
             "seeds_per_prompt": 8.0,
-            "images": 80
+            "images": 80,
+            "tested": true
           },
           "change scene": {
             "level": "realistic",
             "prob": 0.125,
             "seeds_per_prompt": 8.0,
-            "images": 80
+            "images": 80,
+            "tested": true
           },
           "layout": {
             "level": "row",
             "prob": 0.0125,
             "seeds_per_prompt": 8.0,
-            "images": 80
+            "images": 80,
+            "tested": true
           }
         },
         "reference_prob": 0.09375,
+        "retry_exact_rate": 0.09375,
+        "retry_images_per_success": 10.666667,
+        "best_alternative": "rephrase",
+        "best_alternative_level": "word",
+        "best_alternative_exact_rate": 0.125,
+        "best_alternative_images_per_success": 8.0,
+        "best_alternative_to_retry_ratio": 1.333333,
         "cheapest": "rephrase",
         "cheapest_prob": 0.125,
+        "cheapest_images_per_success": 8.0,
         "recommended": "retry",
-        "recommendation": "keep retry: rephrase reaches 0.12 vs the reference's 0.09, below 2x the reference"
+        "recommendation": "under the 2x post-hoc policy heuristic, keep retry: best alternative rephrase (word) has exact rate 0.12 vs retry 0.09 (1.33x, below 2x); best alternative is cheaper in images/success (8.0 vs 10.7)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
       },
       {
         "model": "sd15",
         "n": 10,
+        "tested": false,
+        "tested_remedies": [],
         "remedies": {
           "retry": {
             "level": "numeral",
             "prob": 0.0875,
             "seeds_per_prompt": 16.0,
-            "images": 160
+            "images": 160,
+            "tested": true
           },
           "rephrase": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "change scene": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "layout": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           }
         },
         "reference_prob": 0.0875,
+        "retry_exact_rate": 0.0875,
+        "retry_images_per_success": 11.428571,
+        "best_alternative": null,
+        "best_alternative_level": null,
+        "best_alternative_exact_rate": null,
+        "best_alternative_images_per_success": null,
+        "best_alternative_to_retry_ratio": null,
         "cheapest": "retry",
         "cheapest_prob": 0.0875,
+        "cheapest_images_per_success": 11.428571,
         "recommended": "retry",
-        "recommendation": "keep retry: it has the highest success probability (0.09 per image)"
+        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.09 per image, 11.4 images/success)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
       },
       {
         "model": "sdxl",
         "n": 2,
+        "tested": false,
+        "tested_remedies": [],
         "remedies": {
           "retry": {
             "level": "numeral",
             "prob": 0.7375,
             "seeds_per_prompt": 8.0,
-            "images": 80
+            "images": 80,
+            "tested": true
           },
           "rephrase": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "change scene": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "layout": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           }
         },
         "reference_prob": 0.7375,
+        "retry_exact_rate": 0.7375,
+        "retry_images_per_success": 1.355932,
+        "best_alternative": null,
+        "best_alternative_level": null,
+        "best_alternative_exact_rate": null,
+        "best_alternative_images_per_success": null,
+        "best_alternative_to_retry_ratio": null,
         "cheapest": "retry",
         "cheapest_prob": 0.7375,
+        "cheapest_images_per_success": 1.355932,
         "recommended": "retry",
-        "recommendation": "keep retry: it has the highest success probability (0.74 per image)"
+        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.74 per image, 1.4 images/success)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
       },
       {
         "model": "sdxl",
         "n": 3,
+        "tested": false,
+        "tested_remedies": [],
         "remedies": {
           "retry": {
             "level": "numeral",
             "prob": 0.475,
             "seeds_per_prompt": 8.0,
-            "images": 80
+            "images": 80,
+            "tested": true
           },
           "rephrase": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "change scene": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "layout": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           }
         },
         "reference_prob": 0.475,
+        "retry_exact_rate": 0.475,
+        "retry_images_per_success": 2.105263,
+        "best_alternative": null,
+        "best_alternative_level": null,
+        "best_alternative_exact_rate": null,
+        "best_alternative_images_per_success": null,
+        "best_alternative_to_retry_ratio": null,
         "cheapest": "retry",
         "cheapest_prob": 0.475,
+        "cheapest_images_per_success": 2.105263,
         "recommended": "retry",
-        "recommendation": "keep retry: it has the highest success probability (0.47 per image)"
+        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.47 per image, 2.1 images/success)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
       },
       {
         "model": "sdxl",
         "n": 4,
+        "tested": false,
+        "tested_remedies": [],
         "remedies": {
           "retry": {
             "level": "numeral",
             "prob": 0.3625,
             "seeds_per_prompt": 8.0,
-            "images": 80
+            "images": 80,
+            "tested": true
           },
           "rephrase": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "change scene": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "layout": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           }
         },
         "reference_prob": 0.3625,
+        "retry_exact_rate": 0.3625,
+        "retry_images_per_success": 2.758621,
+        "best_alternative": null,
+        "best_alternative_level": null,
+        "best_alternative_exact_rate": null,
+        "best_alternative_images_per_success": null,
+        "best_alternative_to_retry_ratio": null,
         "cheapest": "retry",
         "cheapest_prob": 0.3625,
+        "cheapest_images_per_success": 2.758621,
         "recommended": "retry",
-        "recommendation": "keep retry: it has the highest success probability (0.36 per image)"
+        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.36 per image, 2.8 images/success)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
       },
       {
         "model": "sdxl",
         "n": 5,
+        "tested": false,
+        "tested_remedies": [],
         "remedies": {
           "retry": {
             "level": "numeral",
             "prob": 0.2,
             "seeds_per_prompt": 8.0,
-            "images": 80
+            "images": 80,
+            "tested": true
           },
           "rephrase": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "change scene": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "layout": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           }
         },
         "reference_prob": 0.2,
+        "retry_exact_rate": 0.2,
+        "retry_images_per_success": 5.0,
+        "best_alternative": null,
+        "best_alternative_level": null,
+        "best_alternative_exact_rate": null,
+        "best_alternative_images_per_success": null,
+        "best_alternative_to_retry_ratio": null,
         "cheapest": "retry",
         "cheapest_prob": 0.2,
+        "cheapest_images_per_success": 5.0,
         "recommended": "retry",
-        "recommendation": "keep retry: it has the highest success probability (0.20 per image)"
+        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.20 per image, 5.0 images/success)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
       },
       {
         "model": "sdxl",
         "n": 6,
+        "tested": false,
+        "tested_remedies": [],
         "remedies": {
           "retry": {
             "level": "numeral",
             "prob": 0.1625,
             "seeds_per_prompt": 8.0,
-            "images": 80
+            "images": 80,
+            "tested": true
           },
           "rephrase": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "change scene": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "layout": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           }
         },
         "reference_prob": 0.1625,
+        "retry_exact_rate": 0.1625,
+        "retry_images_per_success": 6.153846,
+        "best_alternative": null,
+        "best_alternative_level": null,
+        "best_alternative_exact_rate": null,
+        "best_alternative_images_per_success": null,
+        "best_alternative_to_retry_ratio": null,
         "cheapest": "retry",
         "cheapest_prob": 0.1625,
+        "cheapest_images_per_success": 6.153846,
         "recommended": "retry",
-        "recommendation": "keep retry: it has the highest success probability (0.16 per image)"
+        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.16 per image, 6.2 images/success)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
       },
       {
         "model": "sdxl",
         "n": 8,
+        "tested": false,
+        "tested_remedies": [],
         "remedies": {
           "retry": {
             "level": "numeral",
             "prob": 0.1375,
             "seeds_per_prompt": 8.0,
-            "images": 80
+            "images": 80,
+            "tested": true
           },
           "rephrase": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "change scene": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "layout": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           }
         },
         "reference_prob": 0.1375,
+        "retry_exact_rate": 0.1375,
+        "retry_images_per_success": 7.272727,
+        "best_alternative": null,
+        "best_alternative_level": null,
+        "best_alternative_exact_rate": null,
+        "best_alternative_images_per_success": null,
+        "best_alternative_to_retry_ratio": null,
         "cheapest": "retry",
         "cheapest_prob": 0.1375,
+        "cheapest_images_per_success": 7.272727,
         "recommended": "retry",
-        "recommendation": "keep retry: it has the highest success probability (0.14 per image)"
+        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.14 per image, 7.3 images/success)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
       },
       {
         "model": "sdxl",
         "n": 10,
+        "tested": false,
+        "tested_remedies": [],
         "remedies": {
           "retry": {
             "level": "numeral",
             "prob": 0.125,
             "seeds_per_prompt": 8.0,
-            "images": 80
+            "images": 80,
+            "tested": true
           },
           "rephrase": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "change scene": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           },
           "layout": {
             "level": "",
             "prob": null,
             "seeds_per_prompt": null,
-            "images": 0
+            "images": 0,
+            "tested": false
           }
         },
         "reference_prob": 0.125,
+        "retry_exact_rate": 0.125,
+        "retry_images_per_success": 8.0,
+        "best_alternative": null,
+        "best_alternative_level": null,
+        "best_alternative_exact_rate": null,
+        "best_alternative_images_per_success": null,
+        "best_alternative_to_retry_ratio": null,
         "cheapest": "retry",
         "cheapest_prob": 0.125,
+        "cheapest_images_per_success": 8.0,
         "recommended": "retry",
-        "recommendation": "keep retry: it has the highest success probability (0.12 per image)"
+        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.12 per image, 8.0 images/success)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
       }
     ]
   },
@@ -1483,6 +1763,10 @@
   "notes": [
     "reference cell = numeral phrasing + plain scene + no layout, k = 16 seeds",
     "intervention cells carry k = 8 seeds, so success probabilities are per image",
+    "prompt-side interventions (phrasing / scene / layout) were run only on the tested_cells listed in decision_rule; every other model x N cell is untested for prompt-side remedies, where retry is the reference and no alternative comparison is claimed",
+    "the effectiveness rule and the 2x recommendation factor are post-hoc heuristics chosen for this analysis, not specified in the original proposal",
+    "all contrasts are exploratory; no multiplicity correction is applied across the 7 pooled level contrasts plus their 14 per-N contrasts",
+    "decision rows report retry and best-alternative exact rates and images-per-success separately; under the 2x heuristic retry can be kept even when the alternative is cheaper in images per success",
     "images_per_success is 1/exact_rate and is null when exact_rate == 0",
     "images_per_success contrasts are treatment minus reference, so negative is cheaper",
     "mean_abs_error_change is the reference's mean |counted - N| minus the treatment's, so positive means the treatment count is closer to N",

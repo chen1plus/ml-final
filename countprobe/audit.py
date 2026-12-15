@@ -1,11 +1,15 @@
-"""Detector calibration audit: YOLO counts against human labels, stratified by N.
+"""Detector calibration audit: YOLO counts against AI reference labels, stratified by N.
 
 The headline reliability numbers are measured with the automatic counter, so they
 inherit the counter's errors.  If the counter's own error grows with the requested
 count, then "accuracy falls as N grows" could be a detector artefact rather than a
-property of the generator.  This module calibrates the counter on the hand-labelled
-audit sample (TA feedback: "report the count accuracy on the hand-labelled images,
-stratified by requested count") and re-measures the trend with human counts.
+property of the generator.  This module calibrates the counter on the labelled audit
+sample (TA feedback: "report the count accuracy on the labelled images, stratified by
+requested count") and re-measures the trend with the AI reference labels.
+
+The labels are AI-generated reference counts.  The legacy CSV column ``human_count``
+and the legacy JSON keys ``human_*`` keep their names for backward compatibility, but
+every figure, docstring and note calls them "AI reference labels" or "reference labels".
 
 Usage:
   python -m countprobe.audit --labels results/labels/labels.csv \
@@ -13,12 +17,14 @@ Usage:
 
 Outputs (in --out):
   audit_by_n.csv          per requested count: agreement, bias + CI, MAE, kappas,
-                          the paired judge-minus-human difference, and the crude
+                          the paired judge-minus-reference difference, and the crude
                           bias-corrected rates for the unlabelled images
   audit_by_category.csv   the same headline numbers per category (secondary)
   audit.json              every headline number plus the sensitivity verdict
-  judge_vs_human_by_n.png YOLO vs human exact-count rate by N, with 95% CIs
-  judge_bias_by_n.png     signed bias (judge - human) by N, with 95% CI
+  response_curve_by_n.csv per model x N detector/reference means, exact rates and
+                          slopes on the labelled subset (also in audit.json)
+  judge_vs_human_by_n.png YOLO vs AI reference-label exact-count rate by N, with 95% CIs
+  judge_bias_by_n.png     signed bias (judge - reference) by N, with 95% CI
   agreement_by_n.png      exact agreement, Cohen's kappa, quadratic weighted kappa
 
 Data contracts (fixed):
@@ -26,9 +32,11 @@ Data contracts (fixed):
                     annotator,human_count   (one row per image x annotator)
   yolo_counts.jsonl one row per image; `pred` maps confidence strings to counts
 
-Confidence intervals are percentile bootstraps resampling images within a stratum.
-All estimates for a stratum come from the same resamples, so the paired
-judge-minus-human difference is paired by construction.
+Confidence intervals are percentile prompt-cluster bootstraps: the resampling unit is
+the (model, prompt_id) prompt cluster, resampled with replacement within each
+model x N stratum while keeping every image of a selected prompt.  All estimates for
+a stratum come from the same resamples, so the paired judge-minus-reference
+difference is paired by construction.
 """
 
 from __future__ import annotations
@@ -251,6 +259,96 @@ def _ci(values, lo: float = 2.5, hi: float = 97.5, min_valid: int = 50):
     return float(p[0]), float(p[1])
 
 
+def _cluster_key(value) -> str:
+    """Stable string key for a cluster label (scalar or tuple)."""
+    if isinstance(value, (tuple, list)):
+        return "|".join(str(v) for v in value)
+    return str(value)
+
+
+def _cluster_keys(frame: pd.DataFrame) -> list[str]:
+    """Prompt-cluster key ``(model, prompt_id)`` for each row of ``frame``.
+
+    ``prompt_id`` alone is shared between SD1.5 and SDXL (e.g. both models have a
+    prompt ``dog_n2_numeral_plain``), so the model is part of the cluster key.  Rows
+    with a missing prompt_id fall back to their image path so they never merge.
+    """
+    model = frame["model"].astype(str) if "model" in frame.columns else pd.Series(
+        "all", index=frame.index
+    )
+    if "prompt_id" in frame.columns:
+        prompt = frame["prompt_id"].astype(object)
+    else:
+        prompt = pd.Series(index=frame.index, dtype=object)
+    if "image" in frame.columns:
+        prompt = prompt.where(prompt.notna(), frame["image"].astype(object))
+    prompt = prompt.where(prompt.notna(), pd.Series(frame.index.astype(str), index=frame.index))
+    return [_cluster_key((m, p)) for m, p in zip(model.tolist(), prompt.tolist())]
+
+
+def _strata_keys(frame: pd.DataFrame) -> list[str]:
+    """Model x N stratum keys for each row of ``frame`` (both design strata kept)."""
+    model = frame["model"].astype(str) if "model" in frame.columns else pd.Series(
+        "all", index=frame.index
+    )
+    if "n" in frame.columns:
+        n = frame["n"].astype(str)
+    else:
+        n = pd.Series("all", index=frame.index)
+    return [_cluster_key((m, nn)) for m, nn in zip(model.tolist(), n.tolist())]
+
+
+def cluster_groups(clusters, strata=None) -> list[list[np.ndarray]]:
+    """Group row positions into prompt clusters nested in strata.
+
+    Returns one group per stratum, sorted by stratum key; inside a stratum each prompt
+    cluster is one array of row positions, sorted by cluster key.  The deterministic
+    ordering makes the bootstrap invariant to the input row order.  Every image of a
+    selected cluster is carried by that cluster's index array, so resampling clusters
+    keeps the cluster whole.
+    """
+    clusters = [_cluster_key(c) for c in clusters]
+    n = len(clusters)
+    if strata is None:
+        strata = ["all"] * n
+    else:
+        strata = [_cluster_key(s) for s in strata]
+        if len(strata) != n:
+            raise ValueError(
+                f"clusters and strata must have the same length ({n} != {len(strata)})"
+            )
+    buckets: dict[str, dict[str, list[int]]] = {}
+    for pos, (stratum, cluster) in enumerate(zip(strata, clusters)):
+        buckets.setdefault(stratum, {}).setdefault(cluster, []).append(pos)
+    groups: list[list[np.ndarray]] = []
+    for stratum in sorted(buckets):
+        by_cluster = buckets[stratum]
+        groups.append(
+            [np.asarray(sorted(by_cluster[key]), dtype=int) for key in sorted(by_cluster)]
+        )
+    return groups
+
+
+def resample_cluster_indices(groups: list[list[np.ndarray]], rng: np.random.Generator) -> np.ndarray:
+    """One prompt-cluster bootstrap draw: resample clusters inside every stratum.
+
+    A stratum with k prompt clusters draws k clusters with replacement and keeps all
+    images of every selected cluster.  Strata (e.g. model x N cells) are never mixed
+    or dropped, so their composition is preserved in every replicate.
+    """
+    parts: list[np.ndarray] = []
+    for group in groups:
+        k = len(group)
+        if k == 0:
+            continue
+        picks = rng.integers(0, k, k)
+        for pick in picks:
+            parts.append(group[int(pick)])
+    if not parts:
+        return np.empty(0, dtype=int)
+    return np.concatenate(parts)
+
+
 # ---------------------------------------------------------------- metrics
 
 
@@ -273,16 +371,38 @@ def _metrics(pred: np.ndarray, human: np.ndarray, n: np.ndarray) -> dict:
     }
 
 
-def bootstrap_ci(pred, human, n, n_boot: int = 2000, seed: int = 0) -> dict:
-    """Percentile bootstrap CIs for every metric, resampling images in the stratum."""
+def bootstrap_ci(pred, human, n, n_boot: int = 2000, seed: int = 0,
+                 clusters=None, strata=None) -> dict:
+    """Percentile bootstrap CIs for every metric, resampling prompt clusters.
+
+    ``pred``, ``human`` and ``n`` are per-image arrays.  When ``clusters`` is given,
+    the resampling unit is the prompt cluster (with every one of its images kept) and
+    clusters are resampled within each stratum given by ``strata``; a stratum's
+    cluster count is preserved.  When ``clusters`` is None the old image-level
+    bootstrap is used (each image is its own cluster).
+    """
     ci = {f"{key}_{side}": float("nan") for key in METRIC_KEYS for side in ("lo", "hi")}
-    m = int(np.asarray(pred).size)
+    pred = np.asarray(pred, dtype=float)
+    human = np.asarray(human, dtype=float)
+    n = np.asarray(n, dtype=float)
+    m = int(pred.size)
     if n_boot <= 0 or m < 3:
         return ci
     rng = np.random.default_rng(seed)
+    if clusters is None and strata is None:
+        groups = None
+    else:
+        if clusters is None:
+            clusters = np.arange(m)
+        groups = cluster_groups(clusters, strata)
     samples = {key: [] for key in METRIC_KEYS}
     for _ in range(n_boot):
-        idx = rng.integers(0, m, m)
+        if groups is None:
+            idx = rng.integers(0, m, m)
+        else:
+            idx = resample_cluster_indices(groups, rng)
+            if idx.size == 0:
+                continue
         point = _metrics(pred[idx], human[idx], n[idx])
         for key in METRIC_KEYS:
             samples[key].append(point[key])
@@ -293,13 +413,25 @@ def bootstrap_ci(pred, human, n, n_boot: int = 2000, seed: int = 0) -> dict:
 
 
 def stratum_row(sub: pd.DataFrame, label, n_boot: int, seed: int) -> dict:
-    """One row of the per-N / per-category table."""
+    """One row of the per-N / per-category table.
+
+    With the audit frames the interval uses the prompt-cluster bootstrap: the
+    (model, prompt_id) clusters are resampled with replacement within model x N
+    strata.  A per-N stratum has a single N, so its clusters are resampled within
+    each model at that N; the overall row keeps every model x N cell.
+    """
     pred = sub["judge"].to_numpy(dtype=float)
     human = sub["human"].to_numpy(dtype=float)
     n = sub["n"].to_numpy(dtype=float)
     row = {"n": label, "n_images": int(len(sub))}
     row.update(_metrics(pred, human, n))
-    row.update(bootstrap_ci(pred, human, n, n_boot=n_boot, seed=seed))
+    if n_boot > 0 and {"model", "prompt_id"} <= set(sub.columns):
+        clusters = _cluster_keys(sub)
+        strata = _strata_keys(sub)
+    else:
+        clusters = strata = None
+    row.update(bootstrap_ci(pred, human, n, n_boot=n_boot, seed=seed,
+                            clusters=clusters, strata=strata))
     return row
 
 
@@ -393,7 +525,7 @@ def load_labels(path: Path) -> pd.DataFrame:
 
 
 def aggregate_labels(labels: pd.DataFrame) -> pd.DataFrame:
-    """One row per image: the mean human count (rounded) across annotators."""
+    """One row per image: the mean AI reference count (rounded) across annotators."""
     agg = (
         labels.groupby("image", sort=False)
         .agg(
@@ -509,11 +641,13 @@ def join_verified(labels_agg: pd.DataFrame, judge: pd.DataFrame) -> pd.DataFrame
 
 
 def sensitivity(matched: pd.DataFrame, by_n: pd.DataFrame, n_boot: int, seed: int, flat_tol: float) -> dict:
-    """Does the N-trend of exact-count accuracy depend on who counts: YOLO or human?
+    """Does the N-trend of exact-count accuracy depend on who counts: YOLO or AI reference labels?
 
     Both rates are on the same labeled images, per N, so the difference is paired.
-    A bootstrapped slope (resampling images within each stratum) says whether the
-    trend direction is robust to measurement instrument.
+    A bootstrapped slope (resampling (model, prompt_id) prompt clusters within each
+    N stratum, keeping every image of a selected prompt) says whether the trend
+    direction is robust to measurement instrument.  The paired slope difference is
+    judge minus reference label.
     """
     ns = by_n["n"].to_numpy(dtype=float)
     rate_j = by_n["judge_exact"].to_numpy(dtype=float)
@@ -524,21 +658,31 @@ def sensitivity(matched: pd.DataFrame, by_n: pd.DataFrame, n_boot: int, seed: in
     rho_j = _spearman(ns, rate_j)
     rho_h = _spearman(ns, rate_h)
 
-    # Paired bootstrap: resample images inside every stratum, refit both slopes.
+    # Paired prompt-cluster bootstrap: resample (model, prompt_id) clusters within each
+    # N stratum (model-balanced), refit both slopes on the same resample.
     boot_j, boot_h, boot_d = [], [], []
     strata = [(int(n), sub) for n, sub in matched.groupby("n")]
     if n_boot > 0 and len(strata) >= 2:
         rng = np.random.default_rng(seed + 1009)
+        prepared = []
+        for n, sub in strata:
+            sub = sub.reset_index(drop=True)
+            groups = cluster_groups(_cluster_keys(sub), sub["model"].astype(str).tolist())
+            prepared.append(
+                (
+                    float(n),
+                    groups,
+                    sub["judge"].to_numpy(dtype=float),
+                    sub["human"].to_numpy(dtype=float),
+                )
+            )
         for _ in range(n_boot):
             xs, js, hs = [], [], []
-            for n, sub in strata:
-                pred = sub["judge"].to_numpy(dtype=float)
-                human = sub["human"].to_numpy(dtype=float)
-                m = pred.size
-                idx = rng.integers(0, m, m)
-                xs.append(float(n))
-                js.append(float((pred[idx] == n).mean()))
-                hs.append(float((human[idx] == n).mean()))
+            for n_val, groups, pred, human in prepared:
+                idx = resample_cluster_indices(groups, rng)
+                xs.append(n_val)
+                js.append(float((pred[idx] == n_val).mean()))
+                hs.append(float((human[idx] == n_val).mean()))
             x = np.asarray(xs)
             sj = _slope(np.asarray(js), x)
             sh = _slope(np.asarray(hs), x)
@@ -563,7 +707,7 @@ def sensitivity(matched: pd.DataFrame, by_n: pd.DataFrame, n_boot: int, seed: in
     if changes:
         verdict = (
             f"NOT robust: YOLO-measured accuracy is {direction_j} in N (slope {_sstr(slope_j)}/count) "
-            f"but human-measured accuracy is {direction_h} in N (slope {_sstr(slope_h)}/count); "
+            f"but reference-label accuracy is {direction_h} in N (slope {_sstr(slope_h)}/count); "
             "the direction of the N-trend flips with the counting instrument."
         )
     elif direction_j == "flat" and direction_h == "flat":
@@ -571,12 +715,13 @@ def sensitivity(matched: pd.DataFrame, by_n: pd.DataFrame, n_boot: int, seed: in
     elif separated:
         verdict = (
             f"same direction ({direction_j}) but the slopes differ: judge {_sstr(slope_j)}/count vs "
-            f"human {_sstr(slope_h)}/count, difference CI {_ci_text(diff_lo, diff_hi, 4)} excludes 0. "
+            f"reference labels {_sstr(slope_h)}/count, difference CI "
+            f"{_ci_text(diff_lo, diff_hi, 4)} excludes 0. "
             "The trend is not an artefact of the detector, but its steepness is."
         )
     else:
         verdict = (
-            f"same direction ({direction_j}); the judge-human slope difference "
+            f"same direction ({direction_j}); the judge-minus-reference slope difference "
             f"{_ci_text(diff_lo, diff_hi, 4)} includes 0, so detector error does not "
             "explain the trend."
         )
@@ -618,13 +763,137 @@ def sensitivity(matched: pd.DataFrame, by_n: pd.DataFrame, n_boot: int, seed: in
     }
 
 
+# ---------------------------------------------------------------- response curve
+
+
+def response_curve(matched: pd.DataFrame, n_boot: int = 2000, seed: int = 0) -> dict:
+    """Detector vs AI-reference response curve on the labelled subset, by model.
+
+    For each model, computes the detector's mean count and the reference-label mean
+    count at every requested N on the same labelled images, the OLS slope of each
+    per-N mean on N, and a paired prompt-cluster bootstrap (resampling (model,
+    prompt_id) clusters within each N, keeping all images of a selected prompt) 95%
+    CI for each slope and for the paired label-minus-detector slope difference.
+    Also reports both means at N = 10 and the per-N values in machine-readable form.
+    """
+    df = matched.copy()
+    df["model"] = df["model"].astype(str)
+    n_boot = int(n_boot)
+    rng = np.random.default_rng(seed + 2027)
+    models_out: dict[str, dict] = {}
+    for model in sorted(df["model"].unique()):
+        sub = df[df["model"] == model].reset_index(drop=True)
+        ns = sorted(int(n) for n in sub["n"].unique())
+        blocks = []
+        per_n_rows = []
+        for n in ns:
+            cell = sub[sub["n"] == n].reset_index(drop=True)
+            judge = cell["judge"].to_numpy(dtype=float)
+            reference = cell["human"].to_numpy(dtype=float)
+            det_mean = float(judge.mean())
+            ref_mean = float(reference.mean())
+            det_exact = float((judge == n).mean())
+            ref_exact = float((reference == n).mean())
+            n_prompts = int(cell["prompt_id"].nunique()) if "prompt_id" in cell.columns else int(len(cell))
+            per_n_rows.append(
+                {
+                    "n": int(n),
+                    "n_images": int(len(cell)),
+                    "n_prompts": n_prompts,
+                    "detector_mean": det_mean,
+                    "label_mean": ref_mean,
+                    "label_minus_detector_mean": ref_mean - det_mean,
+                    "detector_exact": det_exact,
+                    "label_exact": ref_exact,
+                }
+            )
+            groups = cluster_groups(_cluster_keys(cell), None)
+            blocks.append((float(n), groups, judge, reference))
+
+        det_means = np.asarray([r["detector_mean"] for r in per_n_rows], dtype=float)
+        ref_means = np.asarray([r["label_mean"] for r in per_n_rows], dtype=float)
+        x = np.asarray(ns, dtype=float)
+        det_slope = _slope(det_means, x)
+        ref_slope = _slope(ref_means, x)
+        boot_det, boot_ref, boot_diff = [], [], []
+        if n_boot > 0 and len(ns) >= 2:
+            for _ in range(n_boot):
+                dm, rm = [], []
+                for n_val, groups, judge, reference in blocks:
+                    idx = resample_cluster_indices(groups, rng)
+                    dm.append(float(judge[idx].mean()))
+                    rm.append(float(reference[idx].mean()))
+                sd = _slope(np.asarray(dm), x)
+                sr = _slope(np.asarray(rm), x)
+                boot_det.append(sd)
+                boot_ref.append(sr)
+                boot_diff.append(sr - sd)  # label minus detector, paired on prompt clusters
+        det_lo, det_hi = _ci(boot_det)
+        ref_lo, ref_hi = _ci(boot_ref)
+        diff_lo, diff_hi = _ci(boot_diff)
+        diff_point = (
+            float(ref_slope - det_slope)
+            if np.isfinite(ref_slope) and np.isfinite(det_slope)
+            else float("nan")
+        )
+        n10 = next((r for r in per_n_rows if r["n"] == 10), None)
+        n10_means = (
+            {
+                "detector": n10["detector_mean"],
+                "label": n10["label_mean"],
+                "difference": n10["label_minus_detector_mean"],
+            }
+            if n10 is not None
+            else None
+        )
+        models_out[model] = {
+            "n_values": ns,
+            "n_images": int(len(sub)),
+            "n_prompts": int(sub["prompt_id"].nunique()) if "prompt_id" in sub.columns else int(len(sub)),
+            "by_n": per_n_rows,
+            "detector_mean_by_n": [
+                {"n": r["n"], "mean": r["detector_mean"]} for r in per_n_rows
+            ],
+            "label_mean_by_n": [{"n": r["n"], "mean": r["label_mean"]} for r in per_n_rows],
+            "detector_slope": {"slope": det_slope, "lo": det_lo, "hi": det_hi},
+            "label_slope": {"slope": ref_slope, "lo": ref_lo, "hi": ref_hi},
+            "slope_difference": {
+                "value": diff_point,
+                "label_minus_detector": diff_point,
+                "lo": diff_lo,
+                "hi": diff_hi,
+                "excludes_zero": bool(
+                    np.isfinite(diff_lo) and np.isfinite(diff_hi) and (diff_lo > 0 or diff_hi < 0)
+                ),
+            },
+            "n10_means": n10_means,
+        }
+    return {
+        "note": (
+            "AI reference labels vs the YOLO detector on the same labelled images. "
+            "Slopes are OLS slopes of the per-N mean count on N (each N weighted equally); "
+            "the paired difference is label minus detector and its bootstrap resamples "
+            "(model, prompt_id) prompt clusters within each N, keeping all images of a "
+            "selected prompt."
+        ),
+        "slope_unit": "counted objects per requested object (slope of mean count on N)",
+        "bootstrap": {
+            "n_boot": n_boot,
+            "seed": int(seed),
+            "interval": "95% percentile",
+            "unit": "(model, prompt_id) prompt cluster resampled within each (model, N) cell",
+        },
+        "models": models_out,
+    }
+
+
 # ---------------------------------------------------------------- bias correction
 
 
 def bias_correction(judge: pd.DataFrame, matched: pd.DataFrame, n_boot: int, seed: int, flat_tol: float) -> dict:
     """Crude linear-bias correction for the unlabelled images, per N.
 
-    For each N, subtract the labeled subset's mean signed bias (judge - human) from
+    For each N, subtract the labeled subset's mean signed bias (judge - reference) from
     the judge count, round to the nearest integer, and recompute the exact rate.
     This is a first-order correction: it assumes the bias at a given N is additive
     and constant, which is exactly the assumption the sensitivity table tests.
@@ -656,7 +925,8 @@ def bias_correction(judge: pd.DataFrame, matched: pd.DataFrame, n_boot: int, see
         )
     rows.sort(key=lambda r: r["n"])
 
-    # Bootstrap the corrected-vs-raw gap over unlabelled images, within strata.
+    # Bootstrap the corrected-vs-raw gap over unlabelled prompt clusters, within N and
+    # model strata (all images of a selected prompt stay together).
     def _aggregate(sample: pd.DataFrame) -> tuple[float, float]:
         raws, cors = [], []
         for n, sub in sample.groupby("n"):
@@ -671,11 +941,15 @@ def bias_correction(judge: pd.DataFrame, matched: pd.DataFrame, n_boot: int, see
     gaps = []
     if n_boot > 0 and len(unlabelled) >= 3:
         rng = np.random.default_rng(seed + 7)
-        groups = [(n, sub.reset_index(drop=True)) for n, sub in unlabelled.groupby("n")]
+        cell_groups = []
+        for n, sub in unlabelled.groupby("n"):
+            sub = sub.reset_index(drop=True)
+            groups = cluster_groups(_cluster_keys(sub), sub["model"].astype(str).tolist())
+            cell_groups.append((sub, groups))
         for _ in range(n_boot):
             parts = []
-            for _, sub in groups:
-                idx = rng.integers(0, len(sub), len(sub))
+            for sub, groups in cell_groups:
+                idx = resample_cluster_indices(groups, rng)
                 parts.append(sub.iloc[idx])
             sample = pd.concat(parts, ignore_index=True)
             raw_b, corr_b = _aggregate(sample)
@@ -689,7 +963,7 @@ def bias_correction(judge: pd.DataFrame, matched: pd.DataFrame, n_boot: int, see
 
     return {
         "method": (
-            "crude linear bias correction: per-N mean (judge - human) from the labeled "
+            "crude linear bias correction: per-N mean (judge - reference label) from the labeled "
             "subset is subtracted from each judge count, rounded, then compared with N"
         ),
         "caveat": (
@@ -736,12 +1010,12 @@ def _clean(ax, legend: bool = True) -> None:
 
 
 def plot_rates(by_n: pd.DataFrame, overall: dict, out: Path) -> None:
-    """YOLO vs human exact-count rate by requested count, 95% CIs."""
+    """YOLO vs AI reference-label exact-count rate by requested count, 95% CIs."""
     ns = by_n["n"].to_numpy(dtype=int)
     fig, ax = plt.subplots(figsize=(6.4, 4.4))
     series = (
         ("judge_exact", "judge_exact_lo", "judge_exact_hi", C_JUDGE, "o", "YOLO counter"),
-        ("human_exact", "human_exact_lo", "human_exact_hi", C_HUMAN, "s", "human labels"),
+        ("human_exact", "human_exact_lo", "human_exact_hi", C_HUMAN, "s", "AI reference labels"),
     )
     for col, lo_col, hi_col, colour, marker, label in series:
         y = by_n[col].to_numpy(dtype=float)
@@ -768,7 +1042,7 @@ def plot_rates(by_n: pd.DataFrame, overall: dict, out: Path) -> None:
     ax.set(
         xlabel="requested count N",
         ylabel="exact-count rate (counted = requested)",
-        title="Exact-count accuracy: counter vs human labels",
+        title="Exact-count accuracy: counter vs AI reference labels",
     )
     _clean(ax)
     fig.tight_layout()
@@ -777,7 +1051,7 @@ def plot_rates(by_n: pd.DataFrame, overall: dict, out: Path) -> None:
 
 
 def plot_bias(by_n: pd.DataFrame, out: Path) -> None:
-    """Signed bias (judge - human) by requested count, 95% CI, zero line."""
+    """Signed bias (judge - reference label) by requested count, 95% CI, zero line."""
     ns = by_n["n"].to_numpy(dtype=int)
     bias = by_n["bias"].to_numpy(dtype=float)
     lo = by_n["bias_lo"].to_numpy(dtype=float)
@@ -796,13 +1070,13 @@ def plot_bias(by_n: pd.DataFrame, out: Path) -> None:
         ms=5,
         capsize=3,
         elinewidth=1.0,
-        label="mean (YOLO count − human count), 95% CI",
+        label="mean (YOLO count − reference count), 95% CI",
     )
     ax.set_xticks(ns)
     ax.set(
         xlabel="requested count N",
-        ylabel="signed bias (counted − human)",
-        title="Counter bias against the human count",
+        ylabel="signed bias (counted − reference)",
+        title="Counter bias against the AI reference count",
     )
     _clean(ax)
     fig.tight_layout()
@@ -830,7 +1104,7 @@ def plot_agreement(by_n: pd.DataFrame, out: Path) -> None:
         ms=5,
         capsize=3,
         elinewidth=1.0,
-        label="exact agreement judge = human, 95% CI",
+        label="exact agreement judge = reference, 95% CI",
     )
     ax.plot(ns, by_n["kappa"], marker="^", color=C_KAPPA, lw=1.3, ms=5, ls="-",
             label="Cohen's κ (exact-match correctness)")
@@ -845,7 +1119,7 @@ def plot_agreement(by_n: pd.DataFrame, out: Path) -> None:
     ax.set(
         xlabel="requested count N",
         ylabel="rate / kappa",
-        title="Judge–human agreement by requested count",
+        title="Judge–reference agreement by requested count",
     )
     _clean(ax)
     fig.tight_layout()
@@ -875,9 +1149,10 @@ def _jsonable(obj):
 
 
 def _print_table(by_n: pd.DataFrame, overall: dict, correction: dict, agreement: dict,
-                 info: dict, sensitivity_result: dict) -> None:
+                 info: dict, sensitivity_result: dict,
+                 response_curve_result: dict | None = None) -> None:
     print()
-    print(f"Detector calibration vs human labels · conf={info['conf']:g} · "
+    print(f"Detector calibration vs AI reference labels · conf={info['conf']:g} · "
           f"{info['matched_images']} labeled image(s) matched")
     if info["dropped_judge_rows_without_label"] or info["dropped_label_images_without_judge"]:
         print(f"  dropped: {info['dropped_judge_rows_without_label']} judge row(s) with no label, "
@@ -885,7 +1160,7 @@ def _print_table(by_n: pd.DataFrame, overall: dict, correction: dict, agreement:
     print()
 
     header = (
-        f"{'N':>3s} {'imgs':>5s} {'agree':>6s} {'YOLO@N':>7s} {'human@N':>8s} "
+        f"{'N':>3s} {'imgs':>5s} {'agree':>6s} {'YOLO@N':>7s} {'ref@N':>8s} "
         f"{'bias':>7s} {'95% CI':>17s} {'MAE':>6s} {'k':>6s} {'w-k':>6s} {'diff':>7s}"
     )
     print(header)
@@ -907,9 +1182,9 @@ def _print_table(by_n: pd.DataFrame, overall: dict, correction: dict, agreement:
         f"{_fmt(overall['paired_diff']):>7s}"
     )
     print()
-    print("columns: agree = judge count == human count; YOLO@N / human@N = exact vs requested N;")
-    print("         bias = mean(judge - human); k = Cohen's kappa; w-k = quadratic weighted kappa;")
-    print("         diff = YOLO@N - human@N (paired)")
+    print("columns: agree = judge count == reference count; YOLO@N / ref@N = exact vs requested N;")
+    print("         bias = mean(judge - reference); k = Cohen's kappa; w-k = quadratic weighted kappa;")
+    print("         diff = YOLO@N - ref@N (paired); CIs are prompt-cluster bootstrap 95% CIs")
     print()
 
     print(f"inter-annotator: {agreement['images_with_multiple_annotators']}/"
@@ -926,11 +1201,34 @@ def _print_table(by_n: pd.DataFrame, overall: dict, correction: dict, agreement:
     print(f"  slope judge {_sstr(sens['slope_judge']['slope'])}/count "
           f"{_ci_text(sens['slope_judge']['lo'], sens['slope_judge']['hi'], 4)} "
           f"→ {sens['direction_judge']}")
-    print(f"  slope human {_sstr(sens['slope_human']['slope'])}/count "
+    print(f"  slope reference labels {_sstr(sens['slope_human']['slope'])}/count "
           f"{_ci_text(sens['slope_human']['lo'], sens['slope_human']['hi'], 4)} "
           f"→ {sens['direction_human']}")
+    print(f"  judge - reference slope difference "
+          f"{_sstr(sens['slope_difference']['value'])}/count "
+          f"{_ci_text(sens['slope_difference']['lo'], sens['slope_difference']['hi'], 4)}")
     print(f"  direction changes: {sens['trend_direction_changes']} · {sens['verdict']}")
     print()
+
+    if response_curve_result:
+        print("response curve on the labelled subset (mean count vs N, OLS slope on N):")
+        for model, block in response_curve_result["models"].items():
+            ds = block["detector_slope"]
+            ls = block["label_slope"]
+            sd = block["slope_difference"]
+            n10 = block.get("n10_means")
+            n10_text = (
+                f" · N=10 detector {_fmt(n10['detector'])} vs labels {_fmt(n10['label'])}"
+                if n10
+                else ""
+            )
+            print(
+                f"  {model}: detector {_sstr(ds['slope'])} "
+                f"{_ci_text(ds['lo'], ds['hi'], 3)} · labels {_sstr(ls['slope'])} "
+                f"{_ci_text(ls['lo'], ls['hi'], 3)} · label - detector "
+                f"{_sstr(sd['value'])} {_ci_text(sd['lo'], sd['hi'], 3)}{n10_text}"
+            )
+        print()
 
     if correction["n_images"]:
         print(f"crude bias correction on {correction['n_images']} unlabelled image(s) "
@@ -951,7 +1249,9 @@ def _print_table(by_n: pd.DataFrame, overall: dict, correction: dict, agreement:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Calibrate YOLO counts against human labels, by requested count.")
+    ap = argparse.ArgumentParser(
+        description="Calibrate YOLO counts against AI reference labels, by requested count."
+    )
     ap.add_argument("--labels", default="results/labels/labels.csv")
     ap.add_argument("--judge", default="results/study/yolo_counts.jsonl",
                     help="one yolo_counts.jsonl, or several separated by commas")
@@ -992,7 +1292,30 @@ def main() -> None:
     by_category = pd.DataFrame(cat_rows).sort_values("n_images", ascending=False, ignore_index=True)
 
     sens = sensitivity(matched, by_n, args.n_boot, args.seed, args.flat_tol)
+    response = response_curve(matched, args.n_boot, args.seed)
     correction = bias_correction(judge, matched, args.n_boot, args.seed, args.flat_tol)
+
+    # Machine-readable per-N response-curve table (label and detector means/slopes).
+    rc_rows = []
+    for model, block in response["models"].items():
+        ds, ls, sd = block["detector_slope"], block["label_slope"], block["slope_difference"]
+        for row in block["by_n"]:
+            rc_rows.append(
+                {
+                    "model": model,
+                    **row,
+                    "detector_slope": ds["slope"],
+                    "detector_slope_lo": ds["lo"],
+                    "detector_slope_hi": ds["hi"],
+                    "label_slope": ls["slope"],
+                    "label_slope_lo": ls["lo"],
+                    "label_slope_hi": ls["hi"],
+                    "slope_difference": sd["value"],
+                    "slope_difference_lo": sd["lo"],
+                    "slope_difference_hi": sd["hi"],
+                }
+            )
+    pd.DataFrame(rc_rows).to_csv(out / "response_curve_by_n.csv", index=False)
 
     # Per-N table: raw labeled numbers first, the crude unlabelled correction last.
     corr_by_n = {int(r["n"]): r for r in correction["by_n"]}
@@ -1029,7 +1352,13 @@ def main() -> None:
         "bootstrap": {
             "n_boot": int(args.n_boot),
             "seed": int(args.seed),
-            "interval": "95% percentile, resampling images within each stratum",
+            "interval": (
+                "95% percentile; (model, prompt_id) prompt clusters resampled with "
+                "replacement within each model x N stratum, keeping all images of a "
+                "selected cluster"
+            ),
+            "unit": "(model, prompt_id) prompt cluster; all images of a selected prompt kept",
+            "strata": "model x N; both model and N strata are preserved",
         },
         "counts": info,
         "annotator_agreement": agreement,
@@ -1037,11 +1366,24 @@ def main() -> None:
         "by_n": by_n.to_dict(orient="records"),
         "by_category": by_category.to_dict(orient="records"),
         "sensitivity": sens,
+        "response_curve": response,
         "bias_correction": correction,
         "figures": ["judge_vs_human_by_n.png", "judge_bias_by_n.png", "agreement_by_n.png"],
         "notes": [
-            "human_count is the mean across annotators, rounded half up, per image",
+            "the labels are AI-generated reference counts; the legacy `human_count` column and "
+            "`human_*` JSON keys keep their names for backward compatibility",
+            "the reference count per image is the mean across annotators, rounded half up "
+            "(stored in the legacy human_count column)",
             "strata are unweighted per-N rates; the trend slope is the OLS slope of rate on N",
+            "per-N, overall and sensitivity CIs resample (model, prompt_id) prompt clusters with "
+            "replacement within model x N strata (keeping every image of a selected prompt); "
+            "the old image-level bootstrap ignored the 2-3 images shared by each prompt",
+            "response_curve reports the detector's per-N mean count and the AI reference-label "
+            "mean on the same labelled images, their OLS slopes on N, and a paired cluster "
+            "bootstrap CI for each slope and for label minus detector; slope is the OLS slope "
+            "of the per-N mean count on N (each N weighted equally)",
+            "the bias-correction gap interval resamples unlabelled prompt clusters within N "
+            "and model strata",
             "kappa is NaN when a stratum is degenerate (all correct or all wrong for both raters)",
             "the bias-corrected rates are a crude linear correction for unlabelled images and "
             "are reported next to, never instead of, the raw rates",
@@ -1053,9 +1395,10 @@ def main() -> None:
     plot_bias(by_n, out)
     plot_agreement(by_n, out)
 
-    _print_table(by_n, overall, correction, agreement, info, sens)
+    _print_table(by_n, overall, correction, agreement, info, sens, response)
     print(f"wrote {out/'audit_by_n.csv'}")
     print(f"      {out/'audit_by_category.csv'}")
+    print(f"      {out/'response_curve_by_n.csv'}")
     print(f"      {out/'audit.json'}")
     print(f"      {out/'judge_vs_human_by_n.png'}")
     print(f"      {out/'judge_bias_by_n.png'}")

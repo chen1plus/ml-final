@@ -13,12 +13,16 @@ requested count N and the same category.  Two kinds of number come out:
     in exact rate, mean count and images per success, with a 95% cluster bootstrap over
     prompts.  Reference and treatment are paired on category x N and share every
     resample, so the two arms of a contrast are compared like for like.  A level is
-    "effective" by the pre-registered rule when the exact-rate CI and the mean-count CI
-    both exclude 0.
+    called "effective" by a post-hoc heuristic (chosen for this analysis, not specified
+    in the original proposal) when the exact-rate CI and the mean-count CI both
+    exclude 0.  All contrasts are exploratory: no multiplicity correction is applied.
 
-Decision rule (also written into ``decision_rule.md``): a remedy is recommended only
-when its success probability is at least 2x the reference's (retrying the same prompt);
+Decision rule (also written into ``decision_rule.md``): a post-hoc policy heuristic
+(also not specified in the original proposal) recommends a remedy only when its
+empirical success probability is at least 2x the reference's (retrying the same prompt);
 otherwise "retry" is kept.  The reference cell is numeral + plain + no layout.
+Interventions were only run on sd15 (SD1.5) at N = 4 and N = 8; for every other
+model x N cell prompt-side remedies were not tested and retry is the reference.
 
 Usage:
   python -m countprobe.analyze_interventions --run results/study --conf 0.25
@@ -70,7 +74,8 @@ REFERENCE = {"phrasing": "numeral", "scene": "plain", "layout": "none"}
 # Remedies in reporting order; "retry" is the reference cell (same prompt, new seeds).
 REMEDIES = ("retry", "rephrase", "change scene", "layout")
 
-# A remedy must at least double the reference success probability to be recommended.
+# Post-hoc policy heuristic (not specified in the original proposal): a remedy must at
+# least double the reference success probability to be recommended under this rule.
 RECOMMEND_FACTOR = 2.0
 
 # Seed budgets whose chance-of-a-correct-seed figure is reported.
@@ -667,7 +672,12 @@ def _best_level(summary: pd.DataFrame, model: str, arm: str, n: int):
 
 
 def remedy_probs(summary: pd.DataFrame, model: str, n: int) -> dict[str, dict]:
-    """Empirical success probability of every remedy at one (model, N)."""
+    """Empirical success probability of every remedy at one (model, N).
+
+    ``tested`` is False when the run has no cell for that remedy at this model x N
+    (prompt-side interventions were only run on a subset of cells).  An untested
+    remedy keeps a NaN probability, so it is never silently treated as a zero rate.
+    """
     out: dict[str, dict] = {}
     retry = _arm_lookup(summary, model, "main", REFERENCE["phrasing"], n)
     out["retry"] = {
@@ -675,6 +685,7 @@ def remedy_probs(summary: pd.DataFrame, model: str, n: int) -> dict[str, dict]:
         "prob": float(retry["exact_rate"]) if retry is not None else float("nan"),
         "seeds_per_prompt": float(retry["seeds_per_prompt"]) if retry is not None else float("nan"),
         "images": int(retry["images"]) if retry is not None else 0,
+        "tested": retry is not None,
     }
     for name, arm in (("rephrase", "phrasing"), ("change scene", "scene"), ("layout", "layout")):
         level, row = _best_level(summary, model, arm, n)
@@ -683,6 +694,7 @@ def remedy_probs(summary: pd.DataFrame, model: str, n: int) -> dict[str, dict]:
             "prob": float(row["exact_rate"]) if row is not None else float("nan"),
             "seeds_per_prompt": float(row["seeds_per_prompt"]) if row is not None else float("nan"),
             "images": int(row["images"]) if row is not None else 0,
+            "tested": row is not None,
         }
     return out
 
@@ -697,58 +709,182 @@ def _cheapest(probs: dict[str, dict]) -> tuple[str | None, float]:
     return name, float(prob)
 
 
+def _ips(prob: float) -> float:
+    """Images per success (1 / exact rate); NaN when the rate is 0 or unknown."""
+    return (1.0 / prob) if np.isfinite(prob) and prob > 0 else float("nan")
+
+
+def _ips_text(prob: float, seeds: float) -> str:
+    """Expected images per success, or '>k' when no observed seed was exact."""
+    if np.isfinite(prob) and prob > 0:
+        return f"{1.0 / prob:.1f}"
+    k = int(round(seeds)) if np.isfinite(seeds) else 0
+    return f">{k}" if k else ">k"
+
+
 def decision_rows(summary: pd.DataFrame) -> list[dict]:
-    """Per model x N: remedy probabilities, the cheapest remedy, and the recommendation."""
+    """Per model x N: tested vs untested cells, costs, and the heuristic recommendation.
+
+    Prompt-side interventions were run only on a subset of model x N cells.  In an
+    untested cell the alternative remedies have no row in the run, so no comparison
+    against retry is made: the row is marked ``tested = False`` and the recommendation
+    says so rather than presenting retry as the highest-probability remedy.
+
+    The 2x recommendation factor is a post-hoc policy heuristic, not a rule from the
+    original proposal.  For tested cells the row reports the retry exact rate and the
+    best alternative exact rate separately, plus separate images-per-success values for
+    retry and for the best alternative, and the recommendation states explicitly when
+    the alternative is cheaper in images per success while still falling below 2x.
+    """
     rows: list[dict] = []
+    alt_names = ("rephrase", "change scene", "layout")
     for model in sorted(summary["model"].unique()):
         ns = sorted(int(n) for n in summary.loc[summary["model"] == model, "n"].unique())
         for n in ns:
             probs = remedy_probs(summary, model, n)
             reference = probs["retry"]["prob"]
+            retry_seeds = probs["retry"]["seeds_per_prompt"]
+            retry_ips = _ips(reference)
             cheapest, cheapest_prob = _cheapest(probs)
+            tested_remedies = [name for name in alt_names if probs[name]["tested"]]
+            tested = bool(tested_remedies)
 
-            if cheapest is None:
-                recommended = "retry"
-                recommendation = f"no remedy has a success at N={n}; keep retry"
-            elif cheapest == "retry":
-                recommended = "retry"
-                if np.isfinite(reference) and reference == 0:
-                    recommendation = f"keep retry: no remedy has an exact count at N={n}"
-                else:
-                    recommendation = (
-                        f"keep retry: it has the highest success probability ({reference:.2f} per image)"
-                    )
-            elif not np.isfinite(reference) or cheapest_prob < RECOMMEND_FACTOR * reference:
-                recommended = "retry"
-                comparison = (
-                    f"{cheapest_prob:.2f} vs the reference's {reference:.2f}"
-                    if np.isfinite(reference)
-                    else f"{cheapest_prob:.2f} and no reference at this N"
+            alt_candidates = [
+                (name, probs[name])
+                for name in tested_remedies
+                if np.isfinite(probs[name]["prob"])
+            ]
+            if alt_candidates:
+                best_alternative, best_alt_data = max(
+                    alt_candidates,
+                    key=lambda item: (item[1]["prob"], -REMEDIES.index(item[0])),
                 )
-                recommendation = (
-                    f"keep retry: {cheapest} reaches {comparison}, "
-                    f"below {RECOMMEND_FACTOR:g}x the reference"
+                best_alt_prob = float(best_alt_data["prob"])
+                best_alt_level = best_alt_data["level"] or None
+                best_alt_seeds = float(best_alt_data["seeds_per_prompt"])
+                best_alt_ips = _ips(best_alt_prob)
+                ratio = (
+                    best_alt_prob / reference
+                    if np.isfinite(reference) and reference > 0
+                    else (float("inf") if best_alt_prob > 0 else float("nan"))
                 )
             else:
-                recommended = cheapest
-                level = probs[cheapest]["level"]
-                ratio = cheapest_prob / reference if reference > 0 else float("inf")
-                where = f"{cheapest} ({level})" if level else cheapest
-                recommendation = (
-                    f"use {where}: {cheapest_prob:.2f} vs {reference:.2f} reference "
-                    f"({ratio:.1f}x)"
+                best_alternative = None
+                best_alt_prob = float("nan")
+                best_alt_level = None
+                best_alt_seeds = float("nan")
+                best_alt_ips = float("nan")
+                ratio = float("nan")
+
+            if not tested:
+                recommended = "retry"
+                if np.isfinite(reference):
+                    recommendation = (
+                        "not tested for prompt-side remedies; retry is the reference "
+                        f"(exact rate {reference:.2f} per image, "
+                        f"{_ips_text(reference, retry_seeds)} images/success)"
+                    )
+                else:
+                    recommendation = (
+                        "not tested for prompt-side remedies; retry is the reference "
+                        "(no reference cell at this N)"
+                    )
+            else:
+                where = (
+                    f"{best_alternative} ({best_alt_level})"
+                    if best_alt_level
+                    else str(best_alternative)
                 )
+                clears_gate = bool(
+                    np.isfinite(best_alt_prob)
+                    and (
+                        not np.isfinite(reference)
+                        or reference <= 0
+                        or best_alt_prob >= RECOMMEND_FACTOR * reference
+                    )
+                )
+                if clears_gate:
+                    recommended = str(best_alternative)
+                    ratio_text = (
+                        f"{ratio:.1f}x" if np.isfinite(ratio) else "undefined ratio"
+                    )
+                    recommendation = (
+                        f"use {where} under the 2x post-hoc policy heuristic: exact rate "
+                        f"{best_alt_prob:.2f} vs retry {reference:.2f} ({ratio_text}); "
+                        f"images/success {_ips_text(best_alt_prob, best_alt_seeds)} vs retry "
+                        f"{_ips_text(reference, retry_seeds)}"
+                    )
+                else:
+                    recommended = "retry"
+                    if not np.isfinite(reference):
+                        recommendation = (
+                            "under the 2x post-hoc policy heuristic, keep retry: no retry "
+                            "reference rate at this N"
+                        )
+                    elif not np.isfinite(best_alt_prob):
+                        recommendation = (
+                            "under the 2x post-hoc policy heuristic, keep retry: the tested "
+                            "alternatives have no usable exact-rate estimate at this N"
+                        )
+                    elif reference <= 0 and best_alt_prob <= 0:
+                        recommendation = (
+                            "under the 2x post-hoc policy heuristic, keep retry: neither retry "
+                            "nor the tested alternatives produced an exact count at this N"
+                        )
+                    else:
+                        if (
+                            np.isfinite(best_alt_ips)
+                            and np.isfinite(retry_ips)
+                            and best_alt_ips < retry_ips
+                        ):
+                            cost = (
+                                "best alternative is cheaper in images/success "
+                                f"({best_alt_ips:.1f} vs {retry_ips:.1f})"
+                            )
+                        elif (
+                            np.isfinite(best_alt_ips)
+                            and np.isfinite(retry_ips)
+                            and best_alt_ips > retry_ips
+                        ):
+                            cost = (
+                                "retry is cheaper in images/success "
+                                f"({retry_ips:.1f} vs {best_alt_ips:.1f})"
+                            )
+                        elif np.isfinite(best_alt_ips) and np.isfinite(retry_ips):
+                            cost = f"images/success are equal ({retry_ips:.1f})"
+                        else:
+                            cost = "images/success are not both defined"
+                        ratio_text = f"{ratio:.2f}x" if np.isfinite(ratio) else "undefined ratio"
+                        recommendation = (
+                            "under the 2x post-hoc policy heuristic, keep retry: best alternative "
+                            f"{where} has exact rate {best_alt_prob:.2f} vs retry {reference:.2f} "
+                            f"({ratio_text}, below 2x); {cost}"
+                        )
 
             rows.append(
                 {
                     "model": model,
                     "n": n,
+                    "tested": tested,
+                    "tested_remedies": tested_remedies,
                     "remedies": probs,
                     "reference_prob": float(reference),
+                    "retry_exact_rate": float(reference),
+                    "retry_images_per_success": retry_ips,
+                    "best_alternative": best_alternative,
+                    "best_alternative_level": best_alt_level,
+                    "best_alternative_exact_rate": best_alt_prob,
+                    "best_alternative_images_per_success": best_alt_ips,
+                    "best_alternative_to_retry_ratio": ratio,
                     "cheapest": cheapest,
                     "cheapest_prob": cheapest_prob,
+                    "cheapest_images_per_success": _ips(cheapest_prob),
                     "recommended": recommended,
                     "recommendation": recommendation,
+                    "policy": (
+                        "post-hoc policy heuristic (2x reference exact rate; not specified "
+                        "in the original proposal)"
+                    ),
                 }
             )
     return rows
@@ -968,8 +1104,10 @@ def plot_scene_effect(summary: pd.DataFrame, df: pd.DataFrame, out: Path, n_boot
 def plot_cost_of_remedies(summary: pd.DataFrame, out: Path) -> None:
     """Images per success for every remedy at N = 4 and N = 8, per model.
 
-    The cheapest remedy is annotated above each N group; "retry" is named when it has the
-    highest success probability, otherwise the winning remedy is named.
+    The remedy with the highest exact rate among those available is annotated above each
+    N group.  Where prompt-side remedies were not run at a model x N cell, only the
+    retry reference exists and the annotation says the remedies were not tested rather
+    than presenting retry as a winner over alternatives.
     """
     models = sorted(summary["model"].unique())
     if not models:
@@ -1031,8 +1169,13 @@ def plot_cost_of_remedies(summary: pd.DataFrame, out: Path) -> None:
 
         for gi, n in enumerate(ns):
             probs = remedy_probs(summary, model, n)
+            alternatives_tested = any(
+                probs[name]["tested"] for name in ("rephrase", "change scene", "layout")
+            )
             cheapest, _ = _cheapest(probs)
-            if cheapest is None:
+            if not alternatives_tested:
+                label = "retry (reference; remedies not tested)"
+            elif cheapest is None:
                 label = "no success"
             elif cheapest == "retry":
                 label = "cheapest: retry"
@@ -1084,6 +1227,12 @@ def _jsonable(obj):
 def build_report(df: pd.DataFrame, summary: pd.DataFrame, contrasts: dict, decisions: list[dict],
                  conf: float, run: Path, n_boot: int, seed: int) -> dict:
     """The ``interventions.json`` payload."""
+    tested_cells = [
+        {"model": row["model"], "n": int(row["n"])} for row in decisions if row.get("tested")
+    ]
+    untested_cells = [
+        {"model": row["model"], "n": int(row["n"])} for row in decisions if not row.get("tested")
+    ]
     return {
         "conf": conf,
         "run": str(run),
@@ -1104,15 +1253,25 @@ def build_report(df: pd.DataFrame, summary: pd.DataFrame, contrasts: dict, decis
         "reference": {model: reference_block(summary, model) for model in sorted(df["model"].unique())},
         "families": contrasts["families"],
         "effectiveness_rule": (
-            "a level is effective when the 95% CI of its exact-rate contrast and the 95% CI "
-            "of its mean-count contrast both exclude 0"
+            "post-hoc heuristic (not specified in the original proposal): a level is called "
+            "effective when the 95% CI of its exact-rate contrast and the 95% CI of its "
+            "mean-count contrast both exclude 0; contrasts are exploratory and no "
+            "multiplicity correction is applied"
         ),
         "decision_rule": {
             "rule": (
-                f"a remedy is recommended only when its success probability is at least "
-                f"{RECOMMEND_FACTOR:g}x the reference's; otherwise retry is kept"
+                f"post-hoc policy heuristic (not specified in the original proposal): a "
+                f"remedy is recommended only when its empirical success probability is at "
+                f"least {RECOMMEND_FACTOR:g}x the retry reference's; otherwise retry is kept. "
+                "Cells where prompt-side remedies were not run are marked tested=false and "
+                "retry is the reference; the 2x factor is a policy heuristic, not a "
+                "cost-minimising rule"
             ),
             "factor": RECOMMEND_FACTOR,
+            "factor_is_post_hoc_heuristic": True,
+            "rule_is_post_hoc_heuristic": True,
+            "tested_cells": tested_cells,
+            "untested_cells": untested_cells,
             "rows": decisions,
         },
         "figures": [
@@ -1124,6 +1283,17 @@ def build_report(df: pd.DataFrame, summary: pd.DataFrame, contrasts: dict, decis
         "notes": [
             "reference cell = numeral phrasing + plain scene + no layout, k = 16 seeds",
             "intervention cells carry k = 8 seeds, so success probabilities are per image",
+            "prompt-side interventions (phrasing / scene / layout) were run only on the "
+            "tested_cells listed in decision_rule; every other model x N cell is untested "
+            "for prompt-side remedies, where retry is the reference and no alternative "
+            "comparison is claimed",
+            "the effectiveness rule and the 2x recommendation factor are post-hoc heuristics "
+            "chosen for this analysis, not specified in the original proposal",
+            "all contrasts are exploratory; no multiplicity correction is applied across the "
+            "7 pooled level contrasts plus their 14 per-N contrasts",
+            "decision rows report retry and best-alternative exact rates and images-per-success "
+            "separately; under the 2x heuristic retry can be kept even when the alternative "
+            "is cheaper in images per success",
             "images_per_success is 1/exact_rate and is null when exact_rate == 0",
             "images_per_success contrasts are treatment minus reference, so negative is cheaper",
             "mean_abs_error_change is the reference's mean |counted - N| minus the treatment's, "
@@ -1148,52 +1318,107 @@ def _fmt_ips(prob: float, seeds: float) -> str:
 
 def write_decision_md(rows: list[dict], out: Path, conf: float, run: Path, n_boot: int,
                       seed: int) -> Path:
-    """Generate ``decision_rule.md`` with the remedy table and the recommendation per N."""
+    """Generate ``decision_rule.md`` with the tested/untested remedy table per N.
+
+    The markdown distinguishes cells where prompt-side remedies were actually run from
+    cells where retry is only the untested reference, and reports retry and best
+    alternative images per success in separate columns.  The 2x gate is described as a
+    post-hoc policy heuristic, not a pre-specified rule, and untested cells never claim
+    retry beat alternatives.
+    """
+    def _model_display(model: str) -> str:
+        return {"sd15": "sd15 (SD1.5)", "sdxl": "sdxl (SDXL)"}.get(model, model)
+
+    tested_cells = [(row["model"], row["n"]) for row in rows if row.get("tested")]
+    all_models = sorted({row["model"] for row in rows})
+    tested_models = sorted({model for model, _ in tested_cells})
+    untested_by_model = {
+        model: [row["n"] for row in rows if row["model"] == model and not row.get("tested")]
+        for model in all_models
+    }
+    if tested_cells:
+        tested_text = "; ".join(
+            f"{_model_display(model)} at N = "
+            + ", ".join(str(n) for n in sorted({n for m, n in tested_cells if m == model}))
+            for model in tested_models
+        )
+        untested_text = "; ".join(
+            f"{_model_display(model)}: N = " + ", ".join(str(n) for n in ns)
+            for model, ns in untested_by_model.items()
+            if ns
+        )
+        coverage = (
+            "**Coverage.** Prompt-side remedies (rephrase / change scene / layout) were run "
+            f"only on {tested_text}. Cells without prompt-side remedies were not tested: "
+            f"{untested_text}. Those rows are marked `tested? = no`; retry is the reference "
+            "there and no alternative comparison is claimed."
+        )
+    else:
+        coverage = (
+            "**Coverage.** No prompt-side remedy cells were present in this run; every row is "
+            "untested and retry is the reference."
+        )
+
     lines = [
         "# Decision rule: retry, rephrase, change the scene, or use a layout",
         "",
         f"Generated by `countprobe.analyze_interventions` from `{run}` at confidence "
         f"{conf:g} (bootstrap: {n_boot} resamples, seed {seed}).",
         "",
-        "**Rule.** A remedy is recommended only when its empirical success probability is at "
-        f"least {RECOMMEND_FACTOR:g}x the reference's; otherwise `retry` is kept. The reference "
-        "is the same prompt again: numeral phrasing, plain scene, no layout instruction.",
+        "**Rule (post-hoc policy heuristic; not specified in the original proposal).** A "
+        "remedy is recommended only when its empirical success probability is at least "
+        f"{RECOMMEND_FACTOR:g}x the retry reference's; otherwise `retry` is kept under this "
+        "heuristic. The reference is the same prompt again: numeral phrasing, plain scene, no "
+        "layout instruction. The 2x factor was chosen for this analysis after looking at the "
+        "results; it is a policy heuristic, not a cost-minimising rule, so it can keep retry "
+        "even when an alternative has fewer images per success. The table reports retry and "
+        "best-alternative images/success separately, and the recommendation states when the "
+        "alternative is cheaper.",
         "",
-        "| model | N | retry | rephrase | change scene | layout | cheapest | "
-        "images/success | recommendation |",
+        "| model | N | tested? | retry exact | retry images/success | best alternative | "
+        "best-alt exact | best-alt images/success | recommendation |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
     for row in rows:
         remedies = row["remedies"]
-        cells = []
-        for name in ("rephrase", "change scene", "layout"):
-            data = remedies[name]
-            prob = data["prob"]
-            cell = _fmt_prob(prob)
-            if np.isfinite(prob) and data["level"]:
-                cell += f" ({data['level']})"
-            cells.append(cell)
-        cheapest = row["cheapest"] or "–"
-        if row["cheapest"] not in (None, "retry") and remedies[row["cheapest"]]["level"]:
-            cheapest = f"{row['cheapest']} ({remedies[row['cheapest']]['level']})"
-        seeds = remedies[row["cheapest"]]["seeds_per_prompt"] if row["cheapest"] else float("nan")
+        retry_prob = row.get("reference_prob", remedies["retry"]["prob"])
+        retry_seeds = remedies["retry"]["seeds_per_prompt"]
+        retry_exact = _fmt_prob(retry_prob)
+        retry_ips = (
+            _fmt_ips(retry_prob, retry_seeds) if np.isfinite(retry_prob) else "–"
+        )
+        if row.get("tested") and row.get("best_alternative"):
+            alt_name = row["best_alternative"]
+            alt_level = row.get("best_alternative_level")
+            best_alt = f"{alt_name} ({alt_level})" if alt_level else alt_name
+            alt_prob = row.get("best_alternative_exact_rate", float("nan"))
+            alt_seeds = remedies[alt_name]["seeds_per_prompt"]
+            alt_exact = _fmt_prob(alt_prob)
+            alt_ips = _fmt_ips(alt_prob, alt_seeds) if np.isfinite(alt_prob) else "–"
+        else:
+            best_alt, alt_exact, alt_ips = "not tested", "–", "–"
         lines.append(
-            f"| {row['model']} | {row['n']} | {_fmt_prob(remedies['retry']['prob'])} | "
-            f"{cells[0]} | {cells[1]} | {cells[2]} | {cheapest} | "
-            f"{_fmt_ips(row['cheapest_prob'], seeds)} | {row['recommendation']} |"
+            f"| {row['model']} | {row['n']} | {'yes' if row.get('tested') else 'no'} | "
+            f"{retry_exact} | {retry_ips} | {best_alt} | {alt_exact} | {alt_ips} | "
+            f"{row['recommendation']} |"
         )
 
     lines += [
         "",
-        "One row per model and requested count N present in the run. `–` means the remedy has "
-        "no cell at that N. `images/success` is the expected number of generated images per "
-        "exact count for the cheapest remedy, i.e. 1 / success probability; `>k` means no seed "
-        "at that budget was exact, so the rate is only bounded from below.",
+        "One row per model and requested count N present in the run. `tested? = no` means no "
+        "prompt-side remedy (rephrase / change scene / layout) was run at that model x N, so "
+        "retry is the reference and no alternative is compared; the best-alternative columns "
+        "show `not tested`. `images/success` is the expected number of generated images per "
+        "exact count for that arm, i.e. 1 / exact rate; lower is cheaper. `>k` means no seed "
+        "at that budget was exact, so the observed rate is 0 and the true rate is only "
+        "bounded from above.",
         "",
-        "**Coverage.** The reference cell carries k = 16 seeds and the intervention cells k = 8. "
-        "In this design the phrasing / scene / layout arms only cover N = 4 and N = 8; where an "
-        "arm has no cell at a requested count, the column shows `–` and `retry` is the only "
-        "available remedy.",
+        coverage,
+        "",
+        "**Seed budgets and inference.** The reference cell carries k = 16 seeds and the "
+        "intervention cells k = 8, so all success probabilities are per generated image. The "
+        "intervention contrasts in `interventions.json` are exploratory; no multiplicity "
+        "correction is applied.",
     ]
     path = out / "decision_rule.md"
     path.write_text("\n".join(lines) + "\n")
@@ -1261,8 +1486,9 @@ def _print_contrasts(report: dict) -> None:
                 )
     print("-" * len(header))
     print(
-        "effective = the pre-registered rule: both the exact-rate and the mean-count CI "
-        "exclude 0"
+        "effective = post-hoc heuristic (not specified in the original proposal): both the "
+        "exact-rate and the mean-count CI exclude 0; contrasts are exploratory (no "
+        "multiplicity correction)"
     )
 
 
@@ -1303,7 +1529,7 @@ def _print_per_n(report: dict) -> None:
                         f"{'yes' if cell['effective'] else 'no':>9s}"
                     )
     print("-" * len(header))
-    print("effective per N uses the same rule: both CIs exclude 0")
+    print("effective per N uses the same post-hoc heuristic: both CIs exclude 0")
 
 
 def _signed_ips(block: dict) -> str:
