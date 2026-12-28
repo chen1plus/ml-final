@@ -1327,7 +1327,7 @@ def write_decision_md(rows: list[dict], out: Path, conf: float, run: Path, n_boo
     retry beat alternatives.
     """
     def _model_display(model: str) -> str:
-        return {"sd15": "sd15 (SD1.5)", "sdxl": "sdxl (SDXL)", "flux": "flux (FLUX.1-schnell)"}.get(model, model)
+        return {"sd15": "sd15 (SD1.5)", "sdxl": "sdxl (SDXL)"}.get(model, model)
 
     tested_cells = [(row["model"], row["n"]) for row in rows if row.get("tested")]
     all_models = sorted({row["model"] for row in rows})

@@ -28,11 +28,7 @@ fi
     --out "$RUN/yolo_sd15.jsonl" --weights yolo11x.pt --device cpu
 "$PY" -m countprobe.judges --manifest "$RUN/manifest_sdxl.jsonl" \
     --out "$RUN/yolo_sdxl.jsonl" --weights yolo11x.pt --device cpu
-# FLUX.1-schnell (main arm, k = 8) is generated and judged on Kaggle
-# (notebooks/kaggle_flux.ipynb); its counts join the pool when present.
-FLUX_COUNTS=()
-[ -f "$RUN/yolo_flux.jsonl" ] && FLUX_COUNTS=("$RUN/yolo_flux.jsonl")
-cat "$RUN/yolo_sd15.jsonl" "$RUN/yolo_sdxl.jsonl" "${FLUX_COUNTS[@]}" > "$RUN/yolo_counts.jsonl"
+cat "$RUN/yolo_sd15.jsonl" "$RUN/yolo_sdxl.jsonl" > "$RUN/yolo_counts.jsonl"
 
 LABELS=${LABELS:-results/labels/labels_human.csv}
 if [ -f "$LABELS" ]; then

@@ -3,9 +3,6 @@
 Usage (the study):
   python -m countprobe.generate --model sd15 --design all --out results/study
   python -m countprobe.generate --model sdxl --design all --out results/study
-  python -m countprobe.generate --model flux --design main --seeds 8 --out results/study
-      (FLUX.1-schnell: steps 4 / guidance 0 / 768 px are filled in by default; see
-       notebooks/kaggle_flux.ipynb for the Kaggle T4 run)
 
 Small pilot / smoke test:
   python -m countprobe.generate --model sd15 --design main --limit 2 --seeds 2
@@ -31,74 +28,13 @@ from countprobe.prompts import seeds_for
 MODELS = {
     "sd15": "stable-diffusion-v1-5/stable-diffusion-v1-5",
     "sdxl": "stabilityai/stable-diffusion-xl-base-1.0",
-    # 2024 rectified-flow transformer (12B), Apache-2.0, distilled to ~4 steps.
-    "flux": "black-forest-labs/FLUX.1-schnell",
 }
 
-# Largest square that comfortably fits an 8 GB card at fp16; FLUX matches SDXL's 768.
-DEFAULT_SIZE = {"sd15": 512, "sdxl": 768, "flux": 768}
-# schnell is guidance-distilled: it is meant to run at 4 steps with guidance 0.
-DEFAULT_STEPS = {"sd15": 24, "sdxl": 24, "flux": 4}
-DEFAULT_GUIDANCE = {"sd15": 7.0, "sdxl": 7.0, "flux": 0.0}
+# Largest square that comfortably fits an 8 GB card at fp16.
+DEFAULT_SIZE = {"sd15": 512, "sdxl": 768}
 
 
-def _flux_dtype() -> torch.dtype:
-    """bf16 on Ampere+; fp16 on older cards (Kaggle/Colab T4 has no native bf16)."""
-    if not torch.cuda.is_available():
-        return torch.float32
-    try:
-        native = torch.cuda.is_bf16_supported(including_emulation=False)
-    except TypeError:  # older torch has no including_emulation argument
-        native = torch.cuda.get_device_capability()[0] >= 8
-    return torch.bfloat16 if native else torch.float16
-
-
-def load_flux(device: str, quantize: str):
-    """FLUX.1-schnell, optionally with the transformer and T5-XXL in 4-bit NF4 (bitsandbytes).
-
-    Unquantized the transformer alone is ~24 GB, so a 16 GB T4 needs `--quantize nf4`
-    (transformer ~6.7 GB, T5-XXL ~3 GB, moved to the GPU one at a time by CPU offload).
-    NF4 is a deviation from the full-precision checkpoint and is recorded in run_flux.json.
-    """
-    from diffusers import FluxPipeline, FluxTransformer2DModel
-
-    repo = MODELS["flux"]
-    cuda = device == "cuda"
-    dtype = _flux_dtype() if cuda else torch.float32
-    kwargs: dict = {"torch_dtype": dtype}
-    if quantize == "nf4":
-        from diffusers import BitsAndBytesConfig as DiffusersBnb
-        from transformers import BitsAndBytesConfig as TransformersBnb
-        from transformers import T5EncoderModel
-
-        kwargs["transformer"] = FluxTransformer2DModel.from_pretrained(
-            repo,
-            subfolder="transformer",
-            quantization_config=DiffusersBnb(
-                load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=dtype
-            ),
-            torch_dtype=dtype,
-        )
-        kwargs["text_encoder_2"] = T5EncoderModel.from_pretrained(
-            repo,
-            subfolder="text_encoder_2",
-            quantization_config=TransformersBnb(
-                load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=dtype
-            ),
-            torch_dtype=dtype,
-        )
-    pipe = FluxPipeline.from_pretrained(repo, **kwargs)
-    if cuda:
-        pipe.enable_model_cpu_offload()
-    else:
-        pipe = pipe.to(device)
-    pipe.set_progress_bar_config(disable=True)
-    return pipe
-
-
-def load_pipeline(model_key: str, device: str, size: int, quantize: str = "none"):
-    if model_key == "flux":
-        return load_flux(device, quantize)
+def load_pipeline(model_key: str, device: str, size: int):
     from diffusers import StableDiffusionPipeline, StableDiffusionXLPipeline
 
     repo = MODELS[model_key]
@@ -132,11 +68,9 @@ def main() -> None:
     ap.add_argument("--model", choices=sorted(MODELS), default="sd15")
     ap.add_argument("--design", default="all", help="comma list of arms, or 'all'")
     ap.add_argument("--size", type=int, default=0, help="0 = model default")
-    ap.add_argument("--steps", type=int, default=0, help="0 = model default (24; flux 4)")
+    ap.add_argument("--steps", type=int, default=24)
     ap.add_argument("--scheduler", default="", help="e.g. DPM++ 2M Karras")
-    ap.add_argument("--guidance", type=float, default=-1.0, help="<0 = model default (7; flux 0)")
-    ap.add_argument("--quantize", choices=["none", "nf4"], default="none",
-                    help="flux only: nf4 fits a 16 GB card (needs bitsandbytes)")
+    ap.add_argument("--guidance", type=float, default=7.0)
     ap.add_argument("--limit", type=int, default=0, help="first K prompts only (pilot)")
     ap.add_argument("--seeds", type=int, default=0, help="cap seeds per prompt (pilot)")
     ap.add_argument("--shard", default="0/1", help="i/n: split prompts across processes")
@@ -153,9 +87,6 @@ def main() -> None:
         prompts = prompts[: args.limit]
 
     size = args.size or DEFAULT_SIZE[args.model]
-    args.steps = args.steps or DEFAULT_STEPS[args.model]
-    if args.guidance < 0:
-        args.guidance = DEFAULT_GUIDANCE[args.model]
     out = Path(args.out)
     img_dir = out / "images" / args.model
     img_dir.mkdir(parents=True, exist_ok=True)
@@ -171,7 +102,6 @@ def main() -> None:
                 "scheduler": args.scheduler or "default",
                 "guidance": args.guidance,
                 "device": args.device,
-                "quantize": args.quantize,
                 "arms": list(arms),
                 "shard": args.shard,
             },
@@ -179,7 +109,7 @@ def main() -> None:
         )
     )
 
-    pipe = load_pipeline(args.model, args.device, size, args.quantize)
+    pipe = load_pipeline(args.model, args.device, size)
     if args.scheduler:
         from diffusers import DPMSolverMultistepScheduler
 
@@ -200,7 +130,6 @@ def main() -> None:
                 t0 = time.time()
                 gen_device = "cuda" if args.device == "cuda" else "cpu"
                 gen = torch.Generator(device=gen_device).manual_seed(seed)
-                extra = {"max_sequence_length": 256} if args.model == "flux" else {}
                 image = pipe(
                     prompt=p["prompt"],
                     num_inference_steps=args.steps,
@@ -208,7 +137,6 @@ def main() -> None:
                     width=size,
                     height=size,
                     generator=gen,
-                    **extra,
                 ).images[0]
                 image.save(path)
                 dt = time.time() - t0
