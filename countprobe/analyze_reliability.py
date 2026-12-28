@@ -59,7 +59,7 @@ import pandas as pd
 MAIN_FILTER = dict(phrasing="numeral", scene="plain", layout="none")
 ALPHA = 0.05
 MATCHED_K = 8
-MODEL_LABELS = {"sd15": "SD1.5", "sdxl": "SDXL"}
+MODEL_LABELS = {"sd15": "SD1.5", "sdxl": "SDXL", "flux": "FLUX.1-schnell"}
 
 
 def _model_label(model: str) -> str:
