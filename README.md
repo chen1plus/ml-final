@@ -114,6 +114,17 @@ proposal, so a grid was not tested (`docs/deviations.md` D8).
   28-29 per N per model (56-58 pooled per N), deterministic lowest 2-3 seeds per prompt,
   not correctness-enriched and not the whole bank; they cannot validate RQ4, ICC or
   reachability.
+- **Third model, FLUX.1-schnell (added after the final talk, at the TA's suggestion).**
+  Main arm only, the same 70 prompts and seeds as SDXL (k = 8, 560 images), run on a
+  Kaggle T4 with the transformer and T5-XXL in 4-bit NF4 (`notebooks/kaggle_flux.ipynb`),
+  plus 100 blind human labels. YOLO slope 0.97 [0.85, 1.09]; label slope on the audited
+  subset 1.07 [0.87, 1.28], and the label-minus-detector difference +0.08 [-0.04, 0.23]
+  includes 0. Overall exact rate at k = 8 is 0.41 (YOLO) / 0.43 (labels) against 0.28 /
+  0.28 on SD1.5 and 0.31 / 0.30 on SDXL, but still 14-36% at N >= 6. Seed remains the
+  largest error share (~62%), every prompt is reachable in 8 seeds at N = 10, and the
+  per-N ICC is higher (0.23-0.65); part of FLUX's object effect is YOLO misreading
+  bunched bananas, stacked books and crowded cars (`docs/final_report.md` sections 3.4
+  and 4.4).
 
 ## What was measured
 
@@ -197,12 +208,24 @@ python -m countprobe.analyze_reliability --run results/study --conf 0.25 \
     --labels results/labels/labels_human.csv
 python -m countprobe.analyze_interventions --run results/study --conf 0.25
 python -m countprobe.audit --labels results/labels/labels_human.csv \
-    --judge results/study/yolo_counts.jsonl --conf 0.25 --out results/study/audit
+    --judge results/study/yolo_sd15.jsonl,results/study/yolo_sdxl.jsonl \
+    --conf 0.25 --out results/study/audit
 python scripts/threshold_sensitivity.py       # defaults to labels_human.csv
 python scripts/compare_annotators.py          # human vs AI labels -> audit/human_vs_ai.json
 python -m scripts.make_deck --run results/study --out assets/final_talk.pptx
 python -m scripts.make_deck --run results/study --lang zh --out assets/final_talk_zh.pptx
-python -m unittest discover -s tests -p 'test_*.py'
+python -m unittest discover -s tests -p 'test_*.py'   # on Windows: PYTHONUTF8=1
+
+# FLUX.1-schnell: generate + judge on Kaggle (notebooks/kaggle_flux.ipynb, needs an
+# HF_TOKEN secret because the checkpoint is gated), copy manifest_flux.jsonl,
+# yolo_flux.jsonl and run_flux.json into results/study/, then:
+cat results/study/yolo_sd15.jsonl results/study/yolo_sdxl.jsonl results/study/yolo_flux.jsonl \
+    > results/study/yolo_counts.jsonl
+python -m scripts.assemble_labels --raw results/labels/raw_flux.csv \
+    --sample results/labels/sample_flux.csv --annotator H --out results/labels/labels_flux.csv
+python -m countprobe.audit --labels results/labels/labels_flux.csv \
+    --judge results/study/yolo_flux.jsonl --conf 0.25 --out results/study/audit_flux
+python -m scripts.flux_summary --run results/study --out results/study/flux
 ```
 
 Manifests, detector counts, human and AI labels and sample mappings, analysis outputs and
@@ -222,7 +245,7 @@ be fully auto-generated.
 countprobe/
   prompts.py              5 templates × 3 scenes × layout, deterministic per-prompt seeds
   design.py               the four arms and their seed budgets
-  generate.py             SD1.5 / SDXL, restartable, shardable, arm-aware
+  generate.py             SD1.5 / SDXL / FLUX.1-schnell (NF4), restartable, shardable
   judges.py               YOLO11x; one detection pass -> counts at every threshold
   analyze.py              exact-match, signed bias, p(k̂|N)
   analyze_reliability.py  response curve, ICC, reachability, matched-k, held-out success@k
@@ -243,7 +266,10 @@ scripts/
   assemble_labels.py      paired raw/sample -> labels.csv without column mismatches
   threshold_sensitivity.py  reliability/audit/intervention re-analysis at conf .15/.25/.5
   make_deck.py            builds assets/final_talk.pptx from the analysis outputs
-  fill_report.py          helper for pasting selected artifacts into the report
+  fill_report.py          copies figures into docs/figures and checks report links
+  flux_summary.py         three-model k = 8 tables and the FLUX audit by object
+notebooks/
+  kaggle_flux.ipynb       FLUX.1-schnell generation + YOLO counting on a Kaggle T4
 tests/
   test_reliability.py, test_audit.py, test_labeling.py
 results/study/
@@ -253,12 +279,15 @@ results/study/
                           response_curve_by_n.csv, human_vs_ai.json + figures
   interventions/          interventions.json, interventions_by_arm.csv, decision_rule.md
                           + figures
+  audit_flux/             the 100-label FLUX audit (same files as audit/)
+  flux/                   flux_summary.json + three-model comparison CSVs
   threshold_sensitivity.json
-  manifest_*.jsonl, yolo_counts.jsonl
+  manifest_*.jsonl, yolo_*.jsonl, run_flux.json
 results/labels/
   sample.csv, sample_sd15.csv, sample_sdxl.csv
   raw_H.csv, labels_human.csv       human labels (audit reference)
   raw_A.csv, raw_B.csv, labels.csv  earlier AI labels (comparison only)
+  sample_flux.csv, raw_flux.csv, labels_flux.csv  100 FLUX human labels
 ```
 
 ## Honest constraints

@@ -1,0 +1,15 @@
+category,n,exact_hits,mode,mode_share,never_exact,stable_wrong
+apple,5,1,6,0.5,False,True
+apple,8,2,10,0.5,False,True
+banana,2,2,1,0.75,False,True
+banana,3,0,1,0.625,True,True
+banana,4,1,2,0.5,False,True
+banana,5,0,4,0.5,True,True
+book,2,2,1,0.5,False,True
+book,3,0,1,0.5,True,True
+book,6,0,4,0.375,True,False
+car,8,1,0,0.5,False,True
+cat,6,1,7,0.625,False,True
+dog,8,0,9,0.5,True,True
+umbrella,3,4,2,0.5,False,True
+umbrella,10,1,8,0.5,False,True

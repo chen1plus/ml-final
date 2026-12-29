@@ -1,0 +1,872 @@
+% =====================================================================
+% Prompt or Dice Roll? -- Term project report skeleton (I2ML 2026, Team 22)
+%
+% How to use
+%   * Upload this folder to Overleaf (New Project -> Upload Project).
+%   * Compiler: pdfLaTeX (default). Main file: main.tex.
+%   * Red [TODO: ...] markers show what is still missing. Search for "TODO".
+%   * Put figure files in figures/ (names are listed in the \figbox calls).
+%     A missing figure shows a grey placeholder box instead of failing.
+%   * Numbers: generate tables/figures from results/*.csv|json with the
+%     repo scripts; do not retype numbers by hand.
+%   * This is a plain single-column article. Swap in a conference template
+%     (ACL / ICML / IEEEtran) later if you want; sections stay the same.
+%   * Chinese author names: switch the compiler to XeLaTeX, then add
+%       \usepackage{xeCJK}  \setCJKmainfont{Noto Serif CJK TC}
+%     in the preamble. Otherwise write names in romanised form.
+% =====================================================================
+\documentclass[11pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{microtype}
+\usepackage{CJKutf8}  % Chinese author names under pdfLaTeX
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+
+\captionsetup{font=small,labelfont=bf}
+
+% ---- helper macros --------------------------------------------------
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+% \figbox[width]{file in figures/}{caption}{label}
+% Shows a placeholder box if the file does not exist yet.
+\newcommand{\figbox}[4][0.85\linewidth]{%
+  \begin{figure}[t]
+    \centering
+    \IfFileExists{figures/#2}%
+      {\includegraphics[width=#1]{figures/#2}}%
+      {\fbox{\parbox[c][6em][c]{#1}{\centering\texttt{\detokenize{figures/#2}}\\ (not found yet)}}}
+    \caption{#3}\label{#4}
+  \end{figure}}
+
+\newcommand{\sdv}{SD1.5}
+\newcommand{\sdxl}{SDXL}
+\newcommand{\flux}{FLUX.1-schnell}
+
+% ---- title ----------------------------------------------------------
+\title{Prompt or Dice Roll?\\
+  Decomposing Object-Count Failures in Text-to-Image Models}
+
+\author{%
+  \begin{CJK}{UTF8}{bsmi}陳奕嘉 \quad 謝承軒 \quad 王品媛 \quad 黃羿慈\end{CJK}\\[0.4em]
+  Team 22 \\
+  I2ML 2026, Term Project (Investigation Track)\\
+  National Tsing Hua University
+}
+\date{December 30, 2026}
+\begin{document}
+\maketitle
+
+% =====================================================================
+\begin{abstract}
+% Draft abstract. Numbers come from the final report; re-check them
+% against results/ before submission.
+Text-to-image models often draw the wrong number of objects. Benchmarks
+report how often this happens, but not whether a wrong count is a property
+of the prompt or of the random seed, two cases that call for opposite
+remedies (retry versus restructure). We generate 2{,}800 images (10 object
+categories, 7 requested counts, 16 seeds per prompt on \sdv{} and 8 on
+\sdxl), decompose count variance, measure reachability and success@$k$,
+and audit the YOLO counter against 400 blind human counts. On \sdv{},
+exact-count accuracy falls from 0.61 to 0.09 as the requested count grows
+from 2 to 10. Within-count ICC is at most 0.25 for $N \le 5$ and about 0.33
+at $N = 6$--$8$, so small-count failures are mostly seed luck. Retrying costs
+1.6 images per exact image at $N = 2$ but 11.4 at $N = 10$, and none of the
+prompt rewordings we tested raised exact-count accuracy. YOLO under-counts
+large piles, so response-curve slopes depend on the instrument, while the
+accuracy trend does not. After the final talk we repeated the main arm on a
+newer architecture, \flux{} (560 images, 4-bit, with 100 more blind human
+counts). Its slope is close to 1 (YOLO 0.97, human 1.07, and here the detector
+does not distort it), its exact-count accuracy is higher at every count under
+YOLO (0.41 overall against 0.28 and 0.31 at 8 seeds), yet still at most 0.36 for
+$N \ge 6$; seed luck remains the largest share of the error and retrying is
+cheaper, but answers are more consistent per prompt.
+\end{abstract}
+
+% =====================================================================
+\section{Introduction}\label{sec:intro}
+Ask Stable Diffusion~1.5 for ``a photo with seven apples'' and it can return
+five (Figure~\ref{fig:motivation}). The apples are well drawn and the scene is
+plausible; only the number is wrong.
+
+Counting is one of the weakest skills of text-to-image models, and existing
+benchmarks report mainly \emph{how often} a prompt fails. A single score per
+prompt cannot separate two situations that call for opposite advice: the model
+\emph{can} draw six apples and this seed drew five, so retrying helps; or the
+model never draws six apples for this prompt within a practical number of
+tries, so resampling wastes compute and the prompt needs restructuring.
+Telling them apart requires repeated sampling of the \emph{same} prompt and a
+look at the whole distribution. We therefore ask, when a count is wrong, whether
+the failure belongs to the prompt or to the seed.
+
+We ask four research questions:
+\begin{itemize}
+  \item \textbf{RQ1.} Does the generated count follow the requested number $N$,
+        and does this differ by model?
+  \item \textbf{RQ2.} Is a count error structural (a property of the prompt)
+        or a lottery (a property of the seed)?
+  \item \textbf{RQ3.} Which prompts never succeed, and what does resampling buy?
+  \item \textbf{RQ4.} Do prompt-side changes (wording, scene, layout) help?
+\end{itemize}
+
+\figbox[0.35\linewidth]{apples_motivation.png}{Motivating example on \sdv{}.
+  Prompt: ``Give me a photo with seven apples.'' Requested 7, generated 5. A
+  single draw shown for illustration; it is not part of the sampled image
+  bank.}{fig:motivation}
+
+\paragraph{Summary of findings.}
+\begin{itemize}
+  \item \textbf{RQ1.} The count tracks the request, but is widely dispersed.
+        YOLO response slopes are 0.89 (95\% CI 0.70--1.10) on \sdv{} and 1.28
+        (1.06--1.53) on \sdxl{}; exact-count accuracy falls from 0.61 to 0.09 on
+        \sdv{} and from 0.74 to 0.12 on \sdxl{} as $N$ goes from 2 to 10.
+  \item \textbf{RQ2.} Within-count ICC on \sdv{} is at most 0.25 for $N \le 5$
+        and about 0.33 at $N = 6$--$8$: small-count failures are mostly seed luck.
+        No \sdxl{} per-$N$ interval excludes zero.
+  \item \textbf{RQ3.} 91.4\% of \sdv{} prompts (16 seeds) and 82.9\% of \sdxl{}
+        prompts (8 seeds) are reachable. Retrying costs 1.6 images per exact
+        image at $N = 2$ and 11.4 at $N = 10$ on \sdv{}.
+  \item \textbf{RQ4.} Wording moves the YOLO count (``exactly $N$'': $+1.40$;
+        cluttered table: $-1.37$) but none of the 21 contrasts raised exact-count
+        accuracy.
+  \item \textbf{Audit.} YOLO under-counts large piles (bias $-2.74$ at $N = 10$).
+        The accuracy trend survives; the response-curve slope is
+        instrument-sensitive.
+  \item \textbf{A newer model.} On \flux{} the slope is close to 1 (0.97,
+        0.85--1.09) and the detector does not bias it; exact-count accuracy is
+        higher (0.41 vs.\ 0.28/0.31 at 8 seeds) but still low at large $N$. Seed
+        luck still dominates (about 62\% of the error variance) and every prompt
+        is reachable in 8 seeds at $N = 10$, but within-count ICC is higher
+        (0.23--0.65), partly because YOLO misreads bunched or stacked objects.
+\end{itemize}
+
+% =====================================================================
+\section{Related Work}\label{sec:related}
+% Source: final_report.md Section 1 (first half).
+% IMPORTANT: verify every number against the original papers first.
+GenEval~2~\citep{kamath2025geneval2} finds that counting, together with spatial
+and transitive-verb relations, remains among the hardest skills even for the
+strongest models (counting 70.1\% for Gemini 2.5 Flash Image and
+28.7\% for SDXL). T2ICountBench~\citep{guo2026t2icountbench} evaluates 15 models on 1--15 objects
+with five human annotators, drawing four images per prompt and scoring a prompt
+as successful if at least one of the four has the exact count; its best model
+(Imagen-3) reaches 43\%, a prompt-level success rate under a four-sample budget,
+not per-image accuracy.
+NumBench~\citep{wadhwa2026numbench} evaluates nine systems on 640{,}000 prompts
+with counts 1--100 (four images per prompt; commercial systems on a
+3{,}200-prompt subset) and finds that the requested count is the dominant source
+of difficulty, ahead of layout, composition and appearance.
+
+\paragraph{Gap.}
+These benchmarks report prompt-level accuracies or success rates under small
+fixed sampling budgets. Even where several images are drawn per prompt, they are
+collapsed into one prompt-level score. None of the designs above reports the
+\textbf{prompt $\times$ seed distribution}: how many of a fixed prompt's seeds
+succeed, what share of count variance lies between prompts rather than between
+seeds of one prompt, or which prompts never succeed within a budget.
+
+% =====================================================================
+\section{Method}\label{sec:method}
+
+\subsection{Sampling design}\label{sec:design}
+% Source: Section 2.1. Reference cell = numeral template, plain white
+% table, no layout instruction.
+Each prompt has the form ``A photo of $N$ \emph{objects} on a plain white
+table.'' We use ten COCO categories~\citep{lin2014coco} (apple, banana, cup,
+bottle, book, chair, car, dog, cat, umbrella) so that a COCO detector can serve
+as the automatic counter, and seven requested counts
+$N \in \{2,3,4,5,6,8,10\}$. Seeds are deterministic per prompt, so the image
+bank is exactly reproducible. Table~\ref{tab:design} lists the four arms.
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{@{}lllrrrl@{}}
+    \toprule
+    Arm & Prompts & Seeds & \sdv{} & \sdxl{} & FLUX & Question\\
+    \midrule
+    main & 10 categories $\times$ 7 counts (70) & 16 / 8 / 8 & 1{,}120 & 560 & 560 & RQ1--RQ3\\
+    phrasing & 10 $\times$ \{4, 8\} $\times$ 4 templates (80) & 8 & 640 & -- & -- & RQ4\\
+    scene & 10 $\times$ \{4, 8\} $\times$ 2 scenes (40) & 8 & 320 & -- & -- & RQ4\\
+    layout & 10 $\times$ \{4, 8\}, ``single row'' (20) & 8 & 160 & -- & -- & RQ4\\
+    \bottomrule
+  \end{tabular}
+  \caption{Sampling design (images per model). Seeds: 16 on \sdv{}, 8 on \sdxl{}
+    and \flux{} for the main arm; 8 for all other arms. The original bank is
+    2{,}800 images; with \flux{} it is 3{,}360. \flux{} uses the same seeds as
+    \sdxl{}.}\label{tab:design}
+\end{table}
+
+\paragraph{Prompt variants (RQ4).}
+The five phrasing templates are numeral (the reference), word, explicit
+(``exactly $N$ \ldots\ no more, no fewer''), collection (``a set of $N$'') and
+casual (``Can you show me a picture with $N$ \ldots''). The three scenes are a
+plain white table (the reference), a cluttered wooden table with other objects
+around, and a category-specific realistic location (e.g.\ apples ``on a kitchen
+counter next to a cutting board and a bowl''). The layout arm appends
+``arranged in a single row''. The proposal named a grid layout, but the run used
+a single row, so whether a grid helps is not tested. The realistic scene for
+cars reads ``parked on a street with buildings and other cars in the
+background''; the prompt itself mentions other cars, a confound for that cell.
+
+\subsection{Models and generation}\label{sec:models}
+\sdv{}~\citep{rombach2022ldm} at 512\,px and \sdxl{}~\citep{podell2024sdxl} at
+768\,px, 24 steps, guidance 7.0, fp16, on one RTX~4060 Laptop GPU (8\,GB).
+\sdxl{} covers the main arm only (cost: about 11.6\,s vs.\ 3.6\,s per image).
+Checkpoints: \texttt{stable-diffusion-v1-5/stable-diffusion-v1-5} and
+\texttt{stabilityai/stable-diffusion-xl-base-1.0}.
+
+\paragraph{A third, newer model.} After the final talk the TA suggested testing
+a more advanced model. Commercial image APIs such as Gemini are paid and cannot
+be re-run image by image from a fixed seed, so we used
+\flux{}~\citep{bfl2024flux} (\texttt{black-forest-labs/FLUX.1-schnell}, released
+August 2024): a 12B rectified-flow transformer that adds a T5-XXL text
+encoder~\citep{raffel2020t5} to CLIP and is distilled to run in 4 steps with
+guidance 0. It ran the main arm only (70 prompts $\times$ 8 seeds, the same
+seeds as \sdxl{}) at 768\,px on a free Kaggle T4 (16\,GB). The unquantised
+transformer does not fit, so the transformer and T5-XXL were loaded in 4-bit
+NF4~\citep{dettmers2023qlora} with CPU offload; generation took 22.4\,s per
+image (209 min on one GPU). The quantisation is a deviation from the
+full-precision checkpoint. \flux{} is a 2024 open model, not a state-of-the-art
+commercial system.
+
+\subsection{Counting and human audit}\label{sec:counting}
+Every image is counted by YOLO11x~\citep{jocher2024yolo11} at confidence 0.25
+(0.15 and 0.5 as sensitivity checks). Because a detector is a measuring tool,
+400 main-arm images (200 per model, spread evenly over the seven counts) were
+counted by hand by one team member, blind to the requested count.
+Images are drawn round-robin over categories from the lowest 2--3 seeds of each
+prompt, and shown on blind contact sheets with only an image id and the
+category. The recorded count is the number of distinct visible instances of the
+requested category; a partly occluded or frame-cut instance counts if it is
+identifiable, and a cut fruit counts once per visible piece. There is a single
+annotator, so there is no inter-human $\kappa$ and no adjudication; the
+proposal's two-annotator criterion is only partly met. An earlier AI-generated
+label set on the same 400 images (exact agreement with the human labels 0.57,
+quadratic-weighted $\kappa$ 0.92) is kept for comparison only.
+
+For \flux{}, 100 more main-arm images were drawn with the same sampler (14--15
+per $N$, round-robin over categories) and counted blind with the same sheet
+and rules by one team member. Eight images that had been seen un-blinded during
+a spot check were excluded before sampling. These labels are audited
+separately (Section~\ref{sec:audit-flux}) and are not pooled into the 400.
+
+\subsection{Metrics}\label{sec:metrics}
+Let $\hat{k}$ be the counted number of objects in an image.
+
+\paragraph{Response slope (RQ1).}
+OLS slope of the prompt-mean count on $N$, with a 95\% prompt-cluster
+bootstrap interval. A slope of 1 means one more requested object gives one more
+drawn object.
+
+\paragraph{Prompt versus seed (RQ2).}
+One-way random-effects ICC(1)~\citep{shrout1979icc}, computed within each $N$:
+\begin{equation}
+  \mathrm{ICC} \;=\; \frac{\sigma^2_{\text{between prompts}}}
+  {\sigma^2_{\text{between prompts}} + \sigma^2_{\text{within prompt}}}.
+\end{equation}
+Pooling over $N$ inflates the ICC, because the $N$ trend itself counts as
+between-prompt variance; we therefore report the within-$N$ values.
+
+\paragraph{Reachability and success@$k$ (RQ3).}
+A prompt is \emph{reachable} if at least one of its seeds is exact.
+Success@$k$ is the probability that at least one of $k$ draws is exact; for
+\sdv{} we also report it on the untouched last eight seeds.
+The cost of resampling is
+\begin{equation}
+  \text{images per success} \;=\; \frac{1}{\text{exact rate}},
+\end{equation}
+a marginal quantity, not a per-prompt stopping time.
+For a prompt with no exact image in $n$ seeds, the exact one-sided 95\%
+Clopper--Pearson upper bound~\citep{clopper1934} on its per-seed success
+probability is $p_{\text{upper}} = 1 - 0.05^{1/n}$ (17.1\% for $n = 16$,
+31.2\% for $n = 8$). It is a confidence bound, not proof of impossibility.
+
+\paragraph{Interventions (RQ4).}
+Paired contrasts against the reference cell, with a prompt-level bootstrap.
+All 21 contrasts (7 pooled plus 14 per-$N$) are exploratory, with no
+multiplicity correction. The joint-effectiveness rule (both exact-rate and
+mean-count intervals exclude zero) and the 2$\times$ recommendation factor are
+post-hoc heuristics chosen after looking at the results, not part of the
+proposal.
+
+% =====================================================================
+\section{Auditing the Counter}\label{sec:audit}
+% Source: final_report.md Section 3.
+YOLO under-counts large piles, the accuracy trend survives the change of
+instrument, and the response-curve slope is instrument-sensitive.
+Agreement between YOLO and the human counts is summarised by exact agreement,
+signed bias, mean absolute error and Cohen's $\kappa$~\citep{cohen1960kappa}.
+These are detector--human agreement, not inter-human agreement.
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{@{}rrrrr@{}}
+    \toprule
+    $N$ & images & agreement & bias [95\% CI] & MAE\\
+    \midrule
+    2  & 56 & 0.80 & $-0.11$ [$-0.33$, 0.11] & 0.29\\
+    3  & 56 & 0.70 & $+0.07$ [$-0.09$, 0.26] & 0.36\\
+    4  & 56 & 0.61 & $-0.50$ [$-0.96$, $-0.09$] & 0.79\\
+    5  & 58 & 0.66 & $-0.60$ [$-1.58$, 0.09] & 1.05\\
+    6  & 58 & 0.50 & $-1.31$ [$-3.28$, $-0.12$] & 1.90\\
+    8  & 58 & 0.34 & $-0.79$ [$-1.97$, 0.22] & 2.00\\
+    10 & 58 & 0.34 & $-2.74$ [$-5.07$, $-0.92$] & 3.33\\
+    \bottomrule
+  \end{tabular}
+  \caption{YOLO versus human counts on the 400 audited images (both models
+    pooled). Agreement is the fraction of images where the two counts are equal;
+    it is not exact-count accuracy. Bias is YOLO minus human; intervals are 95\%
+    prompt-cluster bootstraps.}
+  \label{tab:audit}
+\end{table}
+
+\figbox{judge_bias_by_n.png}{Detector bias against the human count, by requested
+    count.}{fig:bias}
+
+Over all 400 images, exact agreement is 0.56 (95\% CI 0.51--0.61), signed bias
+$-0.87$ objects ($-1.34$ to $-0.46$) and MAE 1.40. Bias is not strictly
+monotone, but MAE rises from 0.29 at $N = 2$ to 3.33 at $N = 10$. Cohen's
+$\kappa$ on ``is this image exact'' is 0.61 (0.52--0.69); per-$N$ $\kappa$ is
+unstable (0.28--0.50 at high $N$) because almost no image is exactly right
+there.
+
+\paragraph{What changes and what does not.}
+\emph{The accuracy trend survives.} The exact-rate slope against $N$ is
+$-0.0605$ (95\% CI $-0.0765$ to $-0.0426$) for the detector and $-0.0615$
+($-0.0756$ to $-0.0461$) for the human labels; their difference is $+0.0009$
+($-0.0129$ to $0.0163$). ``Exact accuracy falls as $N$ grows'' is therefore not
+an artefact of the instrument.
+
+\emph{The response-curve slope does not.} On the audited subset the human mean
+at $N = 10$ is 11.66 objects for \sdv{} against the detector's 8.76, and 14.69
+for \sdxl{} against 12.10. The human label slope is 1.24 (0.89--1.73) for
+\sdv{} against the detector's 0.93 (0.67--1.20), a paired difference of $+0.31$
+(0.03--0.68); for \sdxl{} it is 1.52 (1.16--2.00) against 1.24 (1.00--1.51),
+$+0.28$ (0.06--0.58). For \sdv{} the human-label interval includes 1, so we do
+not claim overshoot; the apparent saturation near eight objects is an
+instrument effect. The difference excludes zero at confidence 0.25 and 0.5 but
+includes it at 0.15 (Appendix~\ref{app:threshold}).
+
+\figbox{human_overlay.png}{Mean count (left) and exact-count rate (right):
+  YOLO versus human reference labels on the audited subset (\sdv{} and \sdxl{}).}{fig:overlay}
+
+\subsection{Auditing the counter on \flux{}}\label{sec:audit-flux}
+On the 100 \flux{} labels YOLO is more accurate than on the SD models
+(Table~\ref{tab:audit-flux}): exact agreement 0.64 (0.54--0.74) against 0.54 and
+0.58, and mean bias $-0.54$ ($-0.90$ to $-0.23$) against $-0.87$ and $-0.86$.
+The human-minus-detector slope difference is $+0.08$ ($-0.04$ to $0.23$) and
+\emph{includes} zero (detector 0.99, human 1.07 [0.87, 1.28]), so the detector
+does not flatten the \flux{} response curve. The accuracy trend keeps its
+direction but not its steepness: the exact-rate slope is $-0.051$ for the
+detector and $-0.075$ for the labels, a difference of $+0.024$ (0.001--0.045),
+because YOLO also misses objects at small $N$ (exact rate 0.60 against 0.87 at
+$N = 2$) and understates \flux{}'s accuracy overall (paired difference $-0.10$,
+$-0.17$ to $-0.03$).
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{@{}rrrrrr@{}}
+    \toprule
+    $N$ & images & agreement & YOLO exact & human exact & bias [95\% CI]\\
+    \midrule
+    2  & 15 & 0.67 & 0.60 & 0.87 & $-0.40$ [$-1.07$, 0.12]\\
+    3  & 15 & 0.73 & 0.47 & 0.60 & $-0.33$ [$-0.73$, 0.00]\\
+    4  & 14 & 0.50 & 0.50 & 0.43 & $-0.57$ [$-1.40$, 0.27]\\
+    5  & 14 & 0.79 & 0.21 & 0.29 & $+0.14$ [$-0.15$, 0.47]\\
+    6  & 14 & 0.57 & 0.07 & 0.36 & $-0.43$ [$-1.54$, 0.33]\\
+    8  & 14 & 0.64 & 0.21 & 0.29 & $-1.71$ [$-3.62$, $-0.36$]\\
+    10 & 14 & 0.57 & 0.21 & 0.14 & $-0.50$ [$-1.50$, 0.15]\\
+    \midrule
+    all & 100 & 0.64 & 0.33 & 0.43 & $-0.54$ [$-0.90$, $-0.23$]\\
+    \bottomrule
+  \end{tabular}
+  \caption{YOLO versus human counts on the 100 audited \flux{} images. With
+    14--15 images per $N$ the per-$N$ rows are descriptive only.}
+  \label{tab:audit-flux}
+\end{table}
+
+The bias is concentrated in a few categories (7--14 images each, descriptive).
+For \emph{car} the human error is 0.00 but YOLO's is $-2.11$: \flux{} draws the
+right number and the detector misses cars in crowded scenes. For \emph{banana}
+\flux{} itself under-draws ($-1.50$) and YOLO, which reads a bunch as one or two
+fruits, adds another $-0.79$. For \emph{book} \flux{} over-draws ($+1.64$) but
+YOLO merges stacked books and lands near zero ($+0.07$), with agreement only
+0.14. Part of what looks like an object effect on \flux{} is therefore the
+detector's object-specific error.
+
+\figbox[0.6\linewidth]{flux_judge_bias_by_n.png}{\flux{}: detector bias against
+  the human count, by requested count.}{fig:bias-flux}
+
+% =====================================================================
+\section{Results}\label{sec:results}
+
+\subsection{The number is read, but counts are dispersed (RQ1)}
+On the full main arm the YOLO response slope is 0.89 (95\% CI 0.70--1.10) on
+\sdv{} and 1.28 (1.06--1.53) on \sdxl{}; the audit-subset slopes under both
+instruments are given in Section~\ref{sec:audit}. The proposal's H1 predicted a
+strongly sublinear, saturating response (slope well below 1). We do not find
+that on \sdv{} at the primary threshold, where both the YOLO and the human-label
+slope intervals include 1, and \sdxl{} is above 1; H1 is not supported.
+
+The dispersion is the finding. At $N = 10$ on \sdv{} the YOLO mean is 8.71,
+within 1.3 objects of the request, yet only 9\% of images are exact (SD 5.2).
+That ``within 1.3'' statement is YOLO/\sdv{} only: the human mean on the audited
+subset is 11.66, and the \sdxl{} YOLO mean is 12.42. \sdxl{} is better at low
+counts (exact rate 0.74 at $N = 2$ against 0.61) and barely better at the top
+(0.12 against 0.09); its error is over-drawing rather than under-drawing.
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{@{}rrrrrr@{}}
+    \toprule
+    $N$ & E[count] & SD & exact rate & reachable & never reachable\\
+    \midrule
+    2  & 2.18 & 1.01 & 0.61 & 1.00 & 0.00\\
+    3  & 3.11 & 1.28 & 0.38 & 1.00 & 0.00\\
+    4  & 3.82 & 1.84 & 0.30 & 0.90 & 0.10\\
+    5  & 5.23 & 2.63 & 0.24 & 1.00 & 0.00\\
+    6  & 6.28 & 3.59 & 0.16 & 0.90 & 0.10\\
+    8  & 8.49 & 5.23 & 0.09 & 0.80 & 0.20\\
+    10 & 8.71 & 5.20 & 0.09 & 0.80 & 0.20\\
+    \midrule
+    \multicolumn{6}{@{}l}{\sdxl{} (8 seeds)}\\
+    2  & 2.24 & 1.38 & 0.74 & 1.00 & 0.00\\
+    3  & 3.10 & 1.63 & 0.48 & 0.90 & 0.10\\
+    4  & 4.54 & 3.03 & 0.36 & 1.00 & 0.00\\
+    5  & 5.49 & 3.56 & 0.20 & 0.90 & 0.10\\
+    6  & 7.05 & 6.37 & 0.16 & 0.60 & 0.40\\
+    8  & 9.49 & 5.29 & 0.14 & 0.80 & 0.20\\
+    10 & 12.42 & 6.62 & 0.12 & 0.60 & 0.40\\
+    \bottomrule
+  \end{tabular}
+  \caption{Main arm (YOLO, confidence 0.25). Top block: \sdv{}, 16 seeds per
+    prompt. Bottom block: \sdxl{}, 8 seeds. ``Reachable'' is the fraction of the
+    10 prompts with at least one exact image in the sampled seeds.}
+  \label{tab:main}
+\end{table}
+
+\figbox{response_curve.png}{Number-response curve on the main arm for all
+  three models. Error bars are $\pm 1$ SD across images (not confidence
+  intervals). Stars: human-label means on the audited \sdv{}/\sdxl{} subset.}{fig:response}
+
+\figbox[0.75\linewidth]{generated_examples.png}{Example \flux{} images at $N = 4$, 8 and 10:
+  exact, too few, too many, by the human count printed under each image. Rule:
+  within the 100 labelled \flux{} images, the one with the lowest sample id in
+  each cell (\texttt{scripts/make\_examples\_figure.py}).}{fig:examples}
+
+\subsection{Most small-count errors are seed luck (RQ2)}
+Pooled ICC is 0.49 (0.40--0.57) on \sdv{} and 0.42 (0.28--0.57) on \sdxl{}, but
+pooling is inflated by the $N$ trend itself, so we use the within-$N$ values.
+On \sdv{} the within-count ICC is small at $N = 2$--5 (0.03--0.25) and rises to
+0.33 and 0.32 at $N = 6$ and $N = 8$ (0.24 at $N = 10$); roughly a third of the
+variance is then between prompts. On \sdxl{} the point estimates range from
+$-0.07$ to 0.23 and every interval includes zero, so we neither claim that its
+error is purely seed-driven nor that between-prompt variance is zero. A stable
+wrong answer is uncommon: 4.3\% of \sdv{} and 12.9\% of \sdxl{} prompts have a
+single wrong count as their mode with probability at least 0.5.
+
+\figbox{icc_by_n.png}{Within-count ICC by requested count with 95\% prompt-cluster
+  bootstrap intervals, for all three models.}{fig:icc}
+
+\subsection{Resampling works, up to a price (RQ3)}
+91.4\% (95\% CI 82.5--96.0) of \sdv{} prompts succeed at least once in 16 seeds,
+and 82.9\% (72.4--89.9) of \sdxl{} prompts in 8 seeds. The budgets differ, so the
+comparable figure is the matched $k = 8$: first-8 reachability is 82.9\% for
+both models, and \sdv{}'s average over all 8-subsets is 78.3\% (71.2--84.8).
+At $N = 8$ and $N = 10$, 20\% of \sdv{} prompts have no exact image in 16 seeds;
+at $N = 6$ and $N = 10$, 40\% of \sdxl{} prompts have none in 8.
+
+Held-out success@8 on the untouched last eight \sdv{} seeds is 1.00 at
+$N = 2$--3, 0.80 at $N = 4$--5, 0.60 at $N = 6$, 0.40 (0.10--0.70) at $N = 8$
+and 0.50 (0.20--0.80) at $N = 10$. \sdxl{} has no 8/8 split. The marginal cost
+(images per success $= 1/\text{exact rate}$) on \sdv{} is 1.6 at $N = 2$, 4.1 at
+$N = 5$ and 11.4 at $N = 10$; on \sdxl{} it runs from 1.4 to 8.0.
+
+A prompt with no exact image is not proven impossible: the 95\% upper bound on
+its per-seed success probability is 17.1\% after 0/16 and 31.2\% after 0/8.
+
+\figbox{success_at_k.png}{In-sample success@$k$ (left; \sdv{} 16 seeds,
+  \sdxl{} and \flux{} 8) and held-out success@$k$ on the untouched last eight
+  \sdv{} seeds (right).}{fig:successk}
+\figbox{cost_of_remedies.png}{Images per exact image for retrying and for the
+  tested prompt-side alternatives.}{fig:cost}
+
+\subsection{A newer architecture: \flux{} (RQ1--RQ3)}\label{sec:flux}
+To compare at an equal budget, every model here uses the first 8 seeds of each
+prompt (the first 8 of \sdv{}'s 16), so \sdv{} numbers differ slightly from the
+sections above. \flux{} reads the number best: its YOLO slope is 0.97
+(0.85--1.09), the narrowest interval of the three, and the human-label slope is
+1.07 (0.87--1.28); both include 1. Dispersion is about half: the error SD at
+$N = 10$ is 3.1 against 5.4 (\sdv{}) and 6.6 (\sdxl{}). Exact-count accuracy is
+higher at every $N$ under YOLO and higher overall under the labels
+(Table~\ref{tab:flux}), but at $N \ge 6$ it is still 0.14--0.36: a newer
+architecture improves counting without solving it.
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{@{}rccc@{\hspace{1.5em}}ccc@{}}
+    \toprule
+    & \multicolumn{3}{c}{YOLO, full main arm (8 seeds)} & \multicolumn{3}{c}{human labels, audited subset}\\
+    \cmidrule(r){2-4}\cmidrule(l){5-7}
+    $N$ & \flux{} & \sdv{} & \sdxl{} & \flux{} & \sdv{} & \sdxl{}\\
+    \midrule
+    2  & \textbf{0.76} & 0.60 & 0.74 & \textbf{0.87} & 0.71 & 0.75\\
+    3  & \textbf{0.55} & 0.31 & 0.48 & \textbf{0.60} & 0.21 & 0.21\\
+    4  & \textbf{0.47} & 0.34 & 0.36 & 0.43 & 0.32 & 0.50\\
+    5  & \textbf{0.39} & 0.26 & 0.20 & \textbf{0.29} & 0.21 & 0.21\\
+    6  & \textbf{0.25} & 0.19 & 0.16 & \textbf{0.36} & 0.34 & 0.17\\
+    8  & \textbf{0.20} & 0.14 & 0.14 & \textbf{0.29} & 0.14 & 0.10\\
+    10 & \textbf{0.24} & 0.10 & 0.12 & 0.14 & 0.00 & 0.14\\
+    \midrule
+    all & \textbf{0.41} & 0.28 & 0.31 & \textbf{0.43} & 0.28 & 0.30\\
+    \bottomrule
+  \end{tabular}
+  \caption{Exact-count rate by model. Left: YOLO on the full main arm, first 8
+    seeds per prompt. Right: human labels (\flux{} 14--15 images per $N$, SD
+    models 28--29), so the right block is descriptive.}\label{tab:flux}
+\end{table}
+
+\paragraph{Where the error comes from.} Within-count ICC on \flux{} is 0.36,
+0.65, 0.45, 0.23, 0.27, 0.38 and 0.23 for $N = 2, \ldots, 10$, and every
+interval for $N \ge 3$ excludes zero (e.g.\ 0.65 [0.08, 0.75] at $N = 3$, 0.38
+[0.17, 0.49] at $N = 8$), higher than on either SD model. A descriptive
+sequential split of the error (count minus $N$) into $N$, object,
+$N\times$object and seed (residual) gives:
+
+\begin{table}[h]
+  \centering
+  \small
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    Model & $N$ & object & $N\times$object & seed\\
+    \midrule
+    \flux{} & 1.1\% & 16.8\% & 20.1\% & 62.0\%\\
+    \sdv{}  & 3.0\% & 15.8\% & 14.4\% & 66.8\%\\
+    \sdxl{} & 2.9\% & 6.9\%  & 12.4\% & 77.8\%\\
+    \bottomrule
+  \end{tabular}
+  \caption{Error-variance shares at 8 seeds per prompt (YOLO; no intervals).}
+  \label{tab:variance}
+\end{table}
+
+Seed luck is still the largest share on \flux{}, but the object-related part
+(37\%) is larger than on \sdxl{} (19\%), and 21.4\% of \flux{} prompts have a
+stable wrong mode (4.3\% on \sdv{}, 12.9\% on \sdxl{}): the same prompt more
+often gives the same answer. This must be discounted. These numbers are
+YOLO-based, and Section~\ref{sec:audit-flux} shows that YOLO's error on \flux{}
+is object-specific: its most frequent count is 0 cars at $N = 8$ and one banana
+or one book at $N = 3$, while the labels show \flux{} drawing the right number
+of cars and too many books. The labels also confirm part of the effect is real
+(\flux{} under-draws bananas and over-draws books and apples). With one or two
+labelled images per prompt we cannot recompute the ICC from labels, so we cannot
+say how much of \flux{}'s object effect belongs to the generator.
+
+\paragraph{Resampling.} 92.9\% (84.3--96.9) of \flux{} prompts succeed at least
+once in 8 seeds, against 82.9\% for both SD models at the same budget; at
+$N = 10$ every \flux{} prompt is reachable (60\% for \sdv{} and \sdxl{}).
+Images per success run from 1.3 at $N = 2$ to 5.0 at $N = 8$ and 4.2 at
+$N = 10$. Two of the five never-reached prompts (banana and book at $N = 3$)
+have a YOLO mode of 1, the detector failure described above, so true
+reachability may be higher. In short, on \flux{} retrying is still the right
+first move and is cheaper. These results cover the main arm only (no RQ4 on
+\flux{}) and the 4-bit model.
+
+% =====================================================================
+\section{Prompt Rewording}\label{sec:rewording}
+% Source: final_report.md Section 5.
+Prompt-side changes were tested only on \sdv{} at $N \in \{4, 8\}$, with YOLO
+counts only (the human labels cover the main arm only), so a change in the
+YOLO count cannot be separated from a change in the generator's count. Of the 21
+exploratory contrasts, none meets the joint-effectiveness rule at confidence
+0.25. Explicit ``exactly $N$'' phrasing raises the count (pooled $+1.40$,
+95\% CI $+0.49$ to $+2.42$) and a cluttered scene lowers it ($-1.37$,
+$-2.47$ to $-0.43$), but neither moves the exact rate detectably (pooled
+$-0.003$ and $-0.003$). No tested level has a positive exact-rate contrast whose
+interval excludes zero; the only two that exclude zero are negative (casual at
+$N = 4$, $-0.100$; single row at $N = 8$, $-0.081$). Casual phrasing meets the
+joint rule only at confidence 0.15, so it is not robust. The full table is in
+Appendix~\ref{app:interventions}.
+
+Against retrying, the 2$\times$ heuristic keeps retry in both tested cells:
+at $N = 4$ the best alternative (cluttered scene) has exact rate 0.31 against
+0.30 (1.04$\times$); at $N = 8$ word phrasing and the realistic scene reach 0.125
+against 0.094 (1.33$\times$). The alternatives are slightly cheaper in images
+per success, but the gain is far below 2$\times$.
+
+\figbox{interventions_exact_rate.png}{Exact-count accuracy by phrasing template.
+  Remedies were run on \sdv{} at $N = 4$ and $8$ only; the \flux{} and \sdxl{}
+  panels show the reference curve.}{fig:interv}
+
+% =====================================================================
+\section{Practical Guidelines}\label{sec:guidelines}
+% Source: final_report.md Section 6. This section answers the Investigation
+% Track requirement ``propose solutions / practical guidelines''.
+\begin{enumerate}
+  \item \textbf{Retry first.} At small $N$ retrying is cheap: 1.6 images per
+        exact image at $N = 2$ on \sdv{} (1.4 on \sdxl{}, 1.3 on \flux{}), 3.3 at
+        $N = 4$, but 10.7 at $N = 8$ and 11.4 at $N = 10$ (4.2 on \flux{}).
+  \item \textbf{Set a stopping point.} If a prompt has no exact image in 16
+        tries, its per-seed success probability is at most about 17.1\% (95\%
+        upper bound; 31.2\% after 0/8). Stop retrying and change something.
+        This is an operational heuristic, not proof of impossibility.
+  \item \textbf{Do not rely on rewording.} It shifts the count but did not raise
+        exact-count accuracy in any test.
+\end{enumerate}
+
+Table~\ref{tab:rule} gives the retry cost per cell. The 2$\times$ factor is a
+post-hoc heuristic, and cells where no alternative was run are marked ``not
+tested''; retry is the reference there and no comparison is claimed.
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{@{}llrrlrl@{}}
+    \toprule
+    Model & $N$ & retry exact & retry img/succ. & best alternative & alt.\ img/succ. & recommendation\\
+    \midrule
+    \sdv{} & 2  & 0.61 & 1.6  & not tested & -- & retry\\
+    \sdv{} & 3  & 0.38 & 2.6  & not tested & -- & retry\\
+    \sdv{} & 4  & 0.30 & 3.3  & cluttered scene & 3.2 & keep retry (1.04$\times$)\\
+    \sdv{} & 5  & 0.24 & 4.1  & not tested & -- & retry\\
+    \sdv{} & 6  & 0.16 & 6.2  & not tested & -- & retry\\
+    \sdv{} & 8  & 0.09 & 10.7 & word phrasing & 8.0 & keep retry (1.33$\times$)\\
+    \sdv{} & 10 & 0.09 & 11.4 & not tested & -- & retry\\
+    \midrule
+    \sdxl{} & 2  & 0.74 & 1.4 & not tested & -- & retry\\
+    \sdxl{} & 4  & 0.36 & 2.8 & not tested & -- & retry\\
+    \sdxl{} & 6  & 0.16 & 6.2 & not tested & -- & retry\\
+    \sdxl{} & 8  & 0.14 & 7.3 & not tested & -- & retry\\
+    \sdxl{} & 10 & 0.12 & 8.0 & not tested & -- & retry\\
+    \midrule
+    \flux{} & 2  & 0.76 & 1.3 & not tested & -- & retry\\
+    \flux{} & 4  & 0.47 & 2.1 & not tested & -- & retry\\
+    \flux{} & 6  & 0.25 & 4.0 & not tested & -- & retry\\
+    \flux{} & 8  & 0.20 & 5.0 & not tested & -- & retry\\
+    \flux{} & 10 & 0.24 & 4.2 & not tested & -- & retry\\
+    \bottomrule
+  \end{tabular}
+  \caption{Retry cost and the 2$\times$ decision rule (images per success
+    $= 1/\text{exact rate}$, a marginal quantity). Omitted for space: \sdxl{}
+    $N = 3$ and 5 (2.1 and 5.0 images per success) and \flux{} $N = 3$ and 5
+    (1.8 and 2.6).}\label{tab:rule}
+\end{table}
+
+% =====================================================================
+\section{Discussion and Limitations}\label{sec:discussion}
+The first surprise is RQ1. The proposal predicted a strongly sublinear,
+saturating response; we do not see it on \sdv{} at the primary threshold. The
+failure that hurts is dispersion, not saturation: at $N = 10$ only 9\% of
+\sdv{} images are exact even though the YOLO mean is 8.71. The second surprise is
+instrument dependence: the detector's bias grows from $-0.11$ objects at $N = 2$
+to $-2.74$ at $N = 10$, so the exact-accuracy trend is robust but the
+response-curve slope is not. For users, the practical question is therefore not
+only ``can the model count'' but ``how many samples do I need for one exact
+image''. At the sampled budgets, 20\% of \sdv{} prompts at $N \ge 8$ and 40\% of
+\sdxl{} prompts at $N = 6$ and 10 have no exact image; these are candidates for
+restructuring rather than unlimited retrying, though no prompt-side change we
+tested reliably helped.
+
+The \flux{} extension shows that these conclusions largely carry over to a newer
+architecture, by degree. With a T5 text encoder the mean count is closest to
+one-to-one, dispersion halves and accuracy rises, yet counting is not solved at
+large $N$. Seed luck still dominates and retrying is cheaper, so ``retry first''
+is even better supported. \flux{} is more consistent per prompt, and part of that
+consistency is the detector's stable misreading of bunched bananas, stacked
+books and crowded cars: a new generator brings a new detector error pattern, so
+the counter must be re-audited for every model.
+
+Limitations, stated once:
+\begin{itemize}
+  \item One human annotator: no inter-human $\kappa$, no adjudication. The labels
+        cover the main arm only and cannot validate RQ4, ICC, reachability or
+        success@$k$.
+  \item Three open models, ten COCO categories, one laptop GPU plus a free
+        Kaggle T4; numbers are within-run contrasts and not comparable to
+        published tables.
+  \item \flux{} was added after the final talk: main arm only, 4-bit NF4, a
+        2024 open model rather than a state-of-the-art commercial one, and 100
+        labels from one annotator (14--15 per $N$). Its ICC, stable-wrong share
+        and object effect are YOLO-based and partly reflect detector error.
+  \item Interventions: \sdv{}, $N \in \{4, 8\}$, YOLO counts only; exploratory.
+  \item High-$N$ counts are uncertain even for humans; conclusions there are about
+        the direction of bias.
+  \item The response-curve bias is threshold-dependent: the human-minus-detector
+        slope difference excludes zero at confidence 0.25 and 0.5 but not 0.15.
+        It also rests partly on a few umbrella images that the annotator counted
+        as dozens of umbrellas (up to 63, against 15 for YOLO). Without the
+        umbrella category (186 images per model) the difference at confidence
+        0.25 shrinks to $+0.17$ [$-0.03$, 0.40] on \sdv{} and $+0.15$
+        [$-0.00$, 0.32] on \sdxl{} and no longer excludes zero; it stays
+        positive at every threshold and still excludes zero at 0.5.
+  \item No training, no white-box access, no new generator; the proposal's
+        negative-binomial mixed model, error anatomy and reachable-versus-%
+        unreachable split were not done (Appendix~\ref{app:deviations}).
+  \item A 0/$n$ prompt is a confidence bound, not an impossibility proof.
+\end{itemize}
+
+% =====================================================================
+\section{Conclusion}\label{sec:conclusion}
+Prompt or dice roll? At small counts ($N \le 5$) it is mostly the dice: within-
+count ICC is at most 0.25 and retrying is cheap. At $N = 6$--8 about a third of
+the variance is between prompts, and at $N \ge 8$ a fifth of \sdv{} prompts
+never produced an exact image in 16 seeds, so part of the failure belongs to the
+prompt. The practical rule is to retry while the per-image success rate makes
+the spend worthwhile, to stop after 0/16 (per-seed success at most about 17\%),
+and not to expect rewording to raise exact-count accuracy. A newer model,
+\flux{}, counts better and makes retrying cheaper, but the seed still decides
+most of the outcome. Future work includes a
+verifier in the loop, layout control, inpainting-based repair, an error anatomy
+of the failures, and a second human annotator.
+
+% =====================================================================
+\section{Team Contributions}\label{sec:contrib}
+The following breakdown was discussed and agreed on by all team members.
+Percentages sum to 100\%.
+
+\begin{table}[h]
+  \centering
+  \small
+  \begin{tabular}{@{}p{0.14\linewidth}rp{0.68\linewidth}@{}}
+    \toprule
+    Member & Share & What this person worked on\\
+    \midrule
+    \begin{CJK}{UTF8}{bsmi}陳奕嘉\end{CJK} & 25\% & Study design; proposal presentation;
+      programming of the test pipeline; \sdv{} and \sdxl{} image generation.\\
+    \addlinespace
+    \begin{CJK}{UTF8}{bsmi}謝承軒\end{CJK} & 25\% & Proposal presentation; \sdv{} and \sdxl{} image
+      generation; final presentation; data analysis and interpretation of
+      results.\\
+    \addlinespace
+    \begin{CJK}{UTF8}{bsmi}王品媛\end{CJK} & 25\% & Study design; proposal presentation;
+      programming of the test pipeline; \flux{} image generation; human image
+      labelling; final report.\\
+    \addlinespace
+    \begin{CJK}{UTF8}{bsmi}黃羿慈\end{CJK} & 25\% & Proposal presentation; human image labelling;
+      data analysis and interpretation of results; final report.\\
+    \midrule
+    Total & 100\% & \\
+    \bottomrule
+  \end{tabular}
+  \caption{Contribution of each team member.}\label{tab:contrib}
+\end{table}
+
+% Task categories you can use: code, running experiments, hand labelling,
+% statistics, figures, slides, writing, proposal and literature review.
+
+% =====================================================================
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+% =====================================================================
+\appendix
+
+\section{Threshold Sensitivity}\label{app:threshold}
+% Source: final_report.md Appendix A.
+The primary threshold is 0.25; 0.15 and 0.5 are sensitivity checks. Directions
+persist at all three: slopes are positive and exact accuracy falls with $N$
+under both instruments. Magnitudes are threshold-dependent.
+
+\begin{table}[h]
+  \centering
+  \small
+  \begin{tabular}{@{}rcccc@{}}
+    \toprule
+    conf & \sdv{} slope & \sdxl{} slope & \sdv{} label$-$det. & \sdxl{} label$-$det.\\
+    \midrule
+    0.15 & 1.02 [0.81, 1.25] & 1.42 [1.16, 1.70] & $+0.17$ [$-0.07$, 0.43] & $+0.16$ [$-0.01$, 0.37]\\
+    0.25 & 0.89 [0.70, 1.10] & 1.28 [1.06, 1.53] & $+0.31$ [0.03, 0.68] & $+0.28$ [0.06, 0.58]\\
+    0.50 & 0.70 [0.54, 0.87] & 1.07 [0.89, 1.27] & $+0.49$ [0.14, 0.99] & $+0.50$ [0.16, 0.96]\\
+    \bottomrule
+  \end{tabular}
+  \caption{Full-bank YOLO response slopes, and the human-label minus detector
+    slope difference on the audited subset, by YOLO confidence threshold.}
+\end{table}
+
+The \sdv{} slope is compatible with 1 at 0.15 and 0.25 but below 1 at 0.5, so
+that statement applies to the primary threshold. \sdv{} reachability at $k = 16$ is
+0.83 at confidence 0.15, 0.91 at 0.25 and 0.89 at 0.5.
+
+\section{Full Intervention Table}\label{app:interventions}
+% Source: final_report.md Section 5.1 (21 contrasts).
+All 21 contrasts against the reference cell (\sdv{}, YOLO 0.25). ``Joint'' means
+both intervals exclude zero; none do.
+
+\begin{table}[h]
+  \centering
+  \scriptsize
+  \begin{tabular}{@{}llrll@{}}
+    \toprule
+    Family & Level & $N$ & exact $\Delta$ [95\% CI] & count $\Delta$ [95\% CI]\\
+    \midrule
+    phrasing & word & pooled & $+0.003$ [$-0.069$, $+0.072$] & $-0.07$ [$-0.66$, $+0.49$]\\
+    phrasing & word & 4 & $-0.025$ [$-0.138$, $+0.081$] & $+0.38$ [$-0.39$, $+1.12$]\\
+    phrasing & word & 8 & $+0.031$ [$-0.056$, $+0.113$] & $-0.51$ [$-1.35$, $+0.22$]\\
+    phrasing & explicit & pooled & $-0.003$ [$-0.062$, $+0.059$] & $+1.40$ [$+0.49$, $+2.42$]\\
+    phrasing & explicit & 4 & $-0.013$ [$-0.062$, $+0.037$] & $+1.02$ [$+0.42$, $+1.82$]\\
+    phrasing & explicit & 8 & $+0.006$ [$-0.100$, $+0.113$] & $+1.77$ [$+0.02$, $+3.67$]\\
+    phrasing & collection & pooled & $-0.028$ [$-0.069$, $+0.013$] & $-0.17$ [$-0.74$, $+0.35$]\\
+    phrasing & collection & 4 & $-0.013$ [$-0.069$, $+0.050$] & $+0.02$ [$-0.51$, $+0.52$]\\
+    phrasing & collection & 8 & $-0.044$ [$-0.094$, $+0.000$] & $-0.35$ [$-1.34$, $+0.51$]\\
+    phrasing & casual & pooled & $-0.053$ [$-0.103$, $+0.000$] & $+0.82$ [$+0.07$, $+1.60$]\\
+    phrasing & casual & 4 & $-0.100$ [$-0.169$, $-0.025$] & $+0.68$ [$-0.05$, $+1.46$]\\
+    phrasing & casual & 8 & $-0.006$ [$-0.062$, $+0.056$] & $+0.95$ [$-0.38$, $+2.24$]\\
+    scene & cluttered & pooled & $-0.003$ [$-0.075$, $+0.078$] & $-1.37$ [$-2.47$, $-0.43$]\\
+    scene & cluttered & 4 & $+0.013$ [$-0.106$, $+0.138$] & $-0.09$ [$-0.70$, $+0.39$]\\
+    scene & cluttered & 8 & $-0.019$ [$-0.094$, $+0.075$] & $-2.64$ [$-4.52$, $-1.14$]\\
+    scene & realistic & pooled & $+0.009$ [$-0.075$, $+0.097$] & $-0.91$ [$-2.49$, $+0.41$]\\
+    scene & realistic & 4 & $-0.013$ [$-0.131$, $+0.131$] & $+0.18$ [$-0.61$, $+1.05$]\\
+    scene & realistic & 8 & $+0.031$ [$-0.075$, $+0.138$] & $-2.00$ [$-4.87$, $+0.44$]\\
+    layout & row & pooled & $-0.053$ [$-0.113$, $+0.016$] & $+0.94$ [$-0.17$, $+2.00$]\\
+    layout & row & 4 & $-0.025$ [$-0.125$, $+0.087$] & $+1.89$ [$+0.39$, $+3.63$]\\
+    layout & row & 8 & $-0.081$ [$-0.150$, $-0.025$] & $-0.01$ [$-1.28$, $+1.05$]\\
+    \bottomrule
+  \end{tabular}
+  \caption{Paired contrasts against the reference cell. Exploratory, no
+    multiplicity correction. The car realistic prompt mentions other cars.}
+\end{table}
+
+\section{Deviations from the Proposal}\label{app:deviations}
+% Source: final_report.md Section 7.1 and docs/deviations.md.
+\begin{itemize}
+  \item One human annotator instead of two: no inter-human $\kappa$, no
+        adjudication, no error-type labels.
+  \item OLS on prompt means with prompt-cluster bootstrap instead of a
+        negative-binomial mixed model.
+  \item Single-row layout instead of the proposed grid.
+  \item \sdxl{} on the main arm only; held-out 8/8 split for \sdv{} only; no
+        reachable-versus-unreachable success@$k$ split.
+  \item RQ4 uses paired contrasts rather than intercept/slope treatment models,
+        with YOLO counts only.
+  \item The joint-effectiveness rule and the 2$\times$ factor are post-hoc.
+  \item \flux{} was not in the proposal; it was added after the final talk at the
+        TA's suggestion, on the main arm only, in 4-bit NF4, with its own
+        100-label audit kept separate from the 400.
+\end{itemize}
+
+\section{Reproducibility}\label{app:repro}
+% Source: final_report.md Section 10.
+Seeds are a CRC32 of the prompt id, so the image bank is exactly reproducible.
+The 2{,}800 PNGs and the model weights are not versioned; manifests, counts,
+labels, JSON/CSV artifacts and figures are. Generation took 3.64\,s per \sdv{}
+image (136 min) and 11.63\,s per \sdxl{} image (109 min); one YOLO11x pass over
+all images took about 25 min on CPU, and every analysis under 10 s. \flux{}
+was generated and counted on Kaggle (\texttt{notebooks/kaggle\_flux.ipynb};
+22.4\,s per image on one T4); the three-model tables come from
+\texttt{scripts/flux\_summary.py} and the \flux{} audit from
+\texttt{countprobe.audit} on \texttt{labels\_flux.csv}.
+\todo{Repository link and software versions.}
+
+\end{document}

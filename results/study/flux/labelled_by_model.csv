@@ -1,0 +1,4 @@
+model,images,agree,bias,human_exact,judge_exact
+flux,100,0.64,-0.54,0.43,0.33
+sd15,200,0.54,-0.87,0.275,0.305
+sdxl,200,0.585,-0.86,0.295,0.325

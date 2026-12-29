@@ -42,6 +42,13 @@ FIGURES = (
     "cost_of_remedies.png",
 )
 
+# FLUX audit figures share file names with the SD audit, so they are copied under a
+# "flux_" prefix: (source under the run directory, name in docs/figures).
+RENAMED_FIGURES = (
+    ("audit_flux/judge_vs_human_by_n.png", "flux_judge_vs_human_by_n.png"),
+    ("audit_flux/judge_bias_by_n.png", "flux_judge_bias_by_n.png"),
+)
+
 # Versioned text artifacts the report's numbers are checked against.
 ARTIFACTS = (
     "reliability/reliability.json",
@@ -55,6 +62,8 @@ ARTIFACTS = (
     "interventions/interventions.json",
     "interventions/decision_rule.md",
     "threshold_sensitivity.json",
+    "audit_flux/audit.json",
+    "flux/flux_summary.json",
 )
 
 IMAGE_LINK = re.compile(r"!\[[^\]]*\]\(([^)]+)\)")
@@ -74,6 +83,13 @@ def copy_figures(run: Path, figdir: Path) -> tuple[list[str], list[str]]:
                 break
         else:
             missing.append(name)
+    for rel, name in RENAMED_FIGURES:
+        src = run / rel
+        if src.exists():
+            shutil.copy2(src, figdir / name)
+            copied.append(name)
+        else:
+            missing.append(name)
     return copied, missing
 
 
@@ -84,7 +100,7 @@ def check_artifacts(run: Path) -> list[str]:
 
 def check_links(report: Path) -> tuple[list[str], list[str]]:
     """Return (image links in the report, links whose target does not exist)."""
-    text = report.read_text()
+    text = report.read_text(encoding="utf-8")
     links = IMAGE_LINK.findall(text)
     broken: list[str] = []
     for link in links:

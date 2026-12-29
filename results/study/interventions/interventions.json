@@ -13,9 +13,10 @@
     "layout": "none"
   },
   "counts": {
-    "images": 2800,
+    "images": 3360,
     "prompts": 210,
     "models": [
+      "flux",
       "sd15",
       "sdxl"
     ],
@@ -48,6 +49,85 @@
     ]
   },
   "reference": {
+    "flux": [
+      {
+        "n": 2,
+        "images": 80,
+        "prompts": 10,
+        "seeds_per_prompt": 8.0,
+        "exact_rate": 0.7625,
+        "mean_count": 1.7875,
+        "images_per_success": 1.311475,
+        "success@4": 0.957143,
+        "success@8": 1.0
+      },
+      {
+        "n": 3,
+        "images": 80,
+        "prompts": 10,
+        "seeds_per_prompt": 8.0,
+        "exact_rate": 0.55,
+        "mean_count": 2.6375,
+        "images_per_success": 1.818182,
+        "success@4": 0.795714,
+        "success@8": 0.8
+      },
+      {
+        "n": 4,
+        "images": 80,
+        "prompts": 10,
+        "seeds_per_prompt": 8.0,
+        "exact_rate": 0.475,
+        "mean_count": 3.6125,
+        "images_per_success": 2.105263,
+        "success@4": 0.904286,
+        "success@8": 1.0
+      },
+      {
+        "n": 5,
+        "images": 80,
+        "prompts": 10,
+        "seeds_per_prompt": 8.0,
+        "exact_rate": 0.3875,
+        "mean_count": 5.0,
+        "images_per_success": 2.580645,
+        "success@4": 0.787143,
+        "success@8": 0.9
+      },
+      {
+        "n": 6,
+        "images": 80,
+        "prompts": 10,
+        "seeds_per_prompt": 8.0,
+        "exact_rate": 0.25,
+        "mean_count": 5.5625,
+        "images_per_success": 4.0,
+        "success@4": 0.661429,
+        "success@8": 0.9
+      },
+      {
+        "n": 8,
+        "images": 80,
+        "prompts": 10,
+        "seeds_per_prompt": 8.0,
+        "exact_rate": 0.2,
+        "mean_count": 7.875,
+        "images_per_success": 5.0,
+        "success@4": 0.621429,
+        "success@8": 0.9
+      },
+      {
+        "n": 10,
+        "images": 80,
+        "prompts": 10,
+        "seeds_per_prompt": 8.0,
+        "exact_rate": 0.2375,
+        "mean_count": 9.3125,
+        "images_per_success": 4.210526,
+        "success@4": 0.705714,
+        "success@8": 1.0
+      }
+    ],
     "sd15": [
       {
         "n": 2,
@@ -995,6 +1075,34 @@
     ],
     "untested_cells": [
       {
+        "model": "flux",
+        "n": 2
+      },
+      {
+        "model": "flux",
+        "n": 3
+      },
+      {
+        "model": "flux",
+        "n": 4
+      },
+      {
+        "model": "flux",
+        "n": 5
+      },
+      {
+        "model": "flux",
+        "n": 6
+      },
+      {
+        "model": "flux",
+        "n": 8
+      },
+      {
+        "model": "flux",
+        "n": 10
+      },
+      {
         "model": "sd15",
         "n": 2
       },
@@ -1044,6 +1152,356 @@
       }
     ],
     "rows": [
+      {
+        "model": "flux",
+        "n": 2,
+        "tested": false,
+        "tested_remedies": [],
+        "remedies": {
+          "retry": {
+            "level": "numeral",
+            "prob": 0.7625,
+            "seeds_per_prompt": 8.0,
+            "images": 80,
+            "tested": true
+          },
+          "rephrase": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          },
+          "change scene": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          },
+          "layout": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          }
+        },
+        "reference_prob": 0.7625,
+        "retry_exact_rate": 0.7625,
+        "retry_images_per_success": 1.311475,
+        "best_alternative": null,
+        "best_alternative_level": null,
+        "best_alternative_exact_rate": null,
+        "best_alternative_images_per_success": null,
+        "best_alternative_to_retry_ratio": null,
+        "cheapest": "retry",
+        "cheapest_prob": 0.7625,
+        "cheapest_images_per_success": 1.311475,
+        "recommended": "retry",
+        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.76 per image, 1.3 images/success)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+      },
+      {
+        "model": "flux",
+        "n": 3,
+        "tested": false,
+        "tested_remedies": [],
+        "remedies": {
+          "retry": {
+            "level": "numeral",
+            "prob": 0.55,
+            "seeds_per_prompt": 8.0,
+            "images": 80,
+            "tested": true
+          },
+          "rephrase": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          },
+          "change scene": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          },
+          "layout": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          }
+        },
+        "reference_prob": 0.55,
+        "retry_exact_rate": 0.55,
+        "retry_images_per_success": 1.818182,
+        "best_alternative": null,
+        "best_alternative_level": null,
+        "best_alternative_exact_rate": null,
+        "best_alternative_images_per_success": null,
+        "best_alternative_to_retry_ratio": null,
+        "cheapest": "retry",
+        "cheapest_prob": 0.55,
+        "cheapest_images_per_success": 1.818182,
+        "recommended": "retry",
+        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.55 per image, 1.8 images/success)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+      },
+      {
+        "model": "flux",
+        "n": 4,
+        "tested": false,
+        "tested_remedies": [],
+        "remedies": {
+          "retry": {
+            "level": "numeral",
+            "prob": 0.475,
+            "seeds_per_prompt": 8.0,
+            "images": 80,
+            "tested": true
+          },
+          "rephrase": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          },
+          "change scene": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          },
+          "layout": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          }
+        },
+        "reference_prob": 0.475,
+        "retry_exact_rate": 0.475,
+        "retry_images_per_success": 2.105263,
+        "best_alternative": null,
+        "best_alternative_level": null,
+        "best_alternative_exact_rate": null,
+        "best_alternative_images_per_success": null,
+        "best_alternative_to_retry_ratio": null,
+        "cheapest": "retry",
+        "cheapest_prob": 0.475,
+        "cheapest_images_per_success": 2.105263,
+        "recommended": "retry",
+        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.47 per image, 2.1 images/success)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+      },
+      {
+        "model": "flux",
+        "n": 5,
+        "tested": false,
+        "tested_remedies": [],
+        "remedies": {
+          "retry": {
+            "level": "numeral",
+            "prob": 0.3875,
+            "seeds_per_prompt": 8.0,
+            "images": 80,
+            "tested": true
+          },
+          "rephrase": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          },
+          "change scene": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          },
+          "layout": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          }
+        },
+        "reference_prob": 0.3875,
+        "retry_exact_rate": 0.3875,
+        "retry_images_per_success": 2.580645,
+        "best_alternative": null,
+        "best_alternative_level": null,
+        "best_alternative_exact_rate": null,
+        "best_alternative_images_per_success": null,
+        "best_alternative_to_retry_ratio": null,
+        "cheapest": "retry",
+        "cheapest_prob": 0.3875,
+        "cheapest_images_per_success": 2.580645,
+        "recommended": "retry",
+        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.39 per image, 2.6 images/success)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+      },
+      {
+        "model": "flux",
+        "n": 6,
+        "tested": false,
+        "tested_remedies": [],
+        "remedies": {
+          "retry": {
+            "level": "numeral",
+            "prob": 0.25,
+            "seeds_per_prompt": 8.0,
+            "images": 80,
+            "tested": true
+          },
+          "rephrase": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          },
+          "change scene": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          },
+          "layout": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          }
+        },
+        "reference_prob": 0.25,
+        "retry_exact_rate": 0.25,
+        "retry_images_per_success": 4.0,
+        "best_alternative": null,
+        "best_alternative_level": null,
+        "best_alternative_exact_rate": null,
+        "best_alternative_images_per_success": null,
+        "best_alternative_to_retry_ratio": null,
+        "cheapest": "retry",
+        "cheapest_prob": 0.25,
+        "cheapest_images_per_success": 4.0,
+        "recommended": "retry",
+        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.25 per image, 4.0 images/success)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+      },
+      {
+        "model": "flux",
+        "n": 8,
+        "tested": false,
+        "tested_remedies": [],
+        "remedies": {
+          "retry": {
+            "level": "numeral",
+            "prob": 0.2,
+            "seeds_per_prompt": 8.0,
+            "images": 80,
+            "tested": true
+          },
+          "rephrase": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          },
+          "change scene": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          },
+          "layout": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          }
+        },
+        "reference_prob": 0.2,
+        "retry_exact_rate": 0.2,
+        "retry_images_per_success": 5.0,
+        "best_alternative": null,
+        "best_alternative_level": null,
+        "best_alternative_exact_rate": null,
+        "best_alternative_images_per_success": null,
+        "best_alternative_to_retry_ratio": null,
+        "cheapest": "retry",
+        "cheapest_prob": 0.2,
+        "cheapest_images_per_success": 5.0,
+        "recommended": "retry",
+        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.20 per image, 5.0 images/success)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+      },
+      {
+        "model": "flux",
+        "n": 10,
+        "tested": false,
+        "tested_remedies": [],
+        "remedies": {
+          "retry": {
+            "level": "numeral",
+            "prob": 0.2375,
+            "seeds_per_prompt": 8.0,
+            "images": 80,
+            "tested": true
+          },
+          "rephrase": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          },
+          "change scene": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          },
+          "layout": {
+            "level": "",
+            "prob": null,
+            "seeds_per_prompt": null,
+            "images": 0,
+            "tested": false
+          }
+        },
+        "reference_prob": 0.2375,
+        "retry_exact_rate": 0.2375,
+        "retry_images_per_success": 4.210526,
+        "best_alternative": null,
+        "best_alternative_level": null,
+        "best_alternative_exact_rate": null,
+        "best_alternative_images_per_success": null,
+        "best_alternative_to_retry_ratio": null,
+        "cheapest": "retry",
+        "cheapest_prob": 0.2375,
+        "cheapest_images_per_success": 4.210526,
+        "recommended": "retry",
+        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.24 per image, 4.2 images/success)",
+        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+      },
       {
         "model": "sd15",
         "n": 2,

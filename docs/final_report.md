@@ -1,246 +1,108 @@
-# Prompt or Dice Roll? Decomposing Object-Count Failures in Text-to-Image Models
+# 提示詞還是擲骰子？拆解文字生成圖像模型的物件計數錯誤
 
-**Course:** I2ML 2026, Term Project (Investigation Track)
-**Team:** Team 22 — 王品媛、黃羿慈、陳弈嘉、謝承軒
-**Report date:** 2026-12-15
-**Proposal:** `docs/proposal.md` (submitted 2026-11-03), talk deck `assets/proposal_talk_v2.pptx`
-**Artifacts:** image bank manifests, detector counts, human audit labels (plus the earlier
-AI-generated labels, kept for comparison) and every figure in this report are produced by
-the scripts listed in section 10; the deck is `assets/final_talk.pptx`. The prose and numbers here were checked manually against the
-versioned JSON/CSV artifacts; `scripts/fill_report.py` copies figures and verifies that
-every figure link resolves, and does not rewrite the report.
+**課程：** I2ML 2026 期末專題（Investigation Track）
+**組別：** 第 22 組：王品媛、黃羿慈、陳弈嘉、謝承軒
+**報告日期：** 2026-12-29（2026-12-15 版加上 FLUX.1-schnell 延伸實驗）
+**提案：** `docs/proposal.md`（2026-11-03 繳交），提案簡報 `assets/proposal_talk_v2.pptx`
+**產出物：** 圖庫 manifest、偵測器計數、人工稽核標註（以及先前由 AI 產生、僅供對照的標註），以及本報告的每一張圖，都由第 10 節列出的程式產生；期末簡報為 `assets/final_talk.pptx`。本文的文字與數字都經過人工對照已版本控管的 JSON/CSV 產出物；`scripts/fill_report.py` 只負責複製圖片並確認每個圖片連結都存在，不會改寫報告內容。
 
 ---
 
-## Abstract
+## 摘要
 
-Counting is one of the weakest skills of text-to-image models, and existing benchmarks
-report mainly *how often* a prompt fails. This project asks a different question: when the
-count is wrong, is the failure a property of the **prompt** or of the **seed**? For ten COCO
-object categories, seven requested counts and a fixed set of seeds per prompt (sixteen on
-SD1.5, eight on SDXL) we measure number-response curves, decompose count variance into
-between-prompt and within-prompt components, and compute reachability and success@k. We
-test three prompt-side interventions (phrasing, scene complexity, layout) on SD1.5 at
-N = 4 and N = 8, and we audit the automatic counter against 400 human labels counted
-blind to N by one team member. An earlier AI-generated label set on the same 400 images
-is kept only for comparison (human vs AI exact agreement 0.57, quadratic-weighted κ 0.92).
-There is one human annotator, so there is no inter-human kappa and no adjudication; the
-proposal's two-annotator / κ ≥ 0.6 / adjudication criterion is only **partly met**.
+計數是文字生成圖像模型最弱的能力之一，而現有的基準測試主要回報提示詞**多常**失敗。本專題問的是另一個問題：數量錯了的時候，錯誤是屬於**提示詞**，還是屬於**種子**？我們用 10 種 COCO 物件、7 種要求數量，每個提示詞固定一組種子（SD1.5 16 個、SDXL 與 FLUX.1-schnell 各 8 個），量測數量反應曲線，把計數變異拆成「提示詞之間」與「同一提示詞的種子之間」兩部分，並計算可達性與 success@k。我們在 SD1.5 的 N = 4 與 N = 8 測試三種提示詞端的介入（措辭、場景複雜度、排列方式），並用 400 張由一位組員在不知道 N 的情況下人工數出的標註，稽核自動計數器。同一批 400 張圖先前也有一份 AI 產生的標註，只保留作對照（人工與 AI 完全一致的比例 0.57，二次加權 κ 0.92）。由於只有一位人工標註者，沒有標註者間的 kappa，也沒有爭議裁定；提案中「兩位標註者、κ ≥ 0.6、有裁定流程」的標準只有**部分達成**。
 
-**Headline numbers.** On the full main-arm bank, YOLO counts give response slopes of
-0.89 (95% CI 0.70–1.10) on SD1.5 and 1.28 (1.06–1.53) on SDXL. On the audited main-arm
-subset (200 images per model) the human reference labels rise faster than the detector:
-SD1.5 reference slope 1.24 (0.89–1.73) against the detector's 0.93 (0.67–1.20), a
-label-minus-detector difference of +0.31 (0.03–0.68); SDXL reference 1.52 (1.16–2.00)
-against 1.24 (1.00–1.51), difference +0.28 (0.06–0.58). The SD1.5 reference slope CI
-includes 1, so we do not claim significant overshoot there; the detector understates the
-slope, and "the mean is within 1.3 objects of the request" at N = 10 is a YOLO/SD1.5
-statement only. Exact-count accuracy falls with N: 0.61 to 0.09 on SD1.5 and 0.74 to
-0.12 on SDXL (YOLO, main arm). Pooled between-prompt ICC is 0.49 (0.40–0.57) on SD1.5
-and 0.42 (0.28–0.57) on SDXL, but pooling is inflated by the N trend; within-count ICC
-point estimates are mostly small, and none of the SDXL per-N estimates is distinguishable
-from 0. In the sampled seeds, 91.4% (82.5–96.0) of SD1.5 prompts are reachable at
-k = 16 and 82.9% (72.4–89.9) of SDXL prompts at k = 8; at a matched k = 8 budget both
-are 82.9% (72.4–89.9). Held-out success@8 on SD1.5 (SDXL has no 8/8 split) is 1.00 at
-N = 2, 0.40 at N = 8 and 0.50 at N = 10. The 400 human labels agree exactly with the
-detector on 0.56 of images (0.51–0.61), the detector bias is −0.86 objects (−1.34 to
-−0.46), and the judge-minus-reference exact-rate slope difference is +0.001
-(−0.013 to 0.016), so the accuracy trend survives the audit while the response-curve
-slope is instrument-sensitive.
+**主要數字。** 在完整的主實驗組圖庫上，YOLO 計數得到的反應斜率 SD1.5 為 0.89（95% 信賴區間 0.70–1.10），SDXL 為 1.28（1.06–1.53）。在有稽核的主實驗組子集（每個模型 200 張）上，人工標註的上升速度比偵測器快：SD1.5 人工斜率 1.24（0.89–1.73），偵測器 0.93（0.67–1.20），人工減偵測器的差為 +0.31（0.03–0.68）；SDXL 人工 1.52（1.16–2.00），偵測器 1.24（1.00–1.51），差為 +0.28（0.06–0.58）。SD1.5 的人工斜率區間包含 1，所以我們不宣稱它顯著多畫；偵測器低估了斜率，而「N = 10 時平均值與要求只差 1.3 個」只是 YOLO／SD1.5 的說法。正確率隨 N 下降：SD1.5 從 0.61 降到 0.09，SDXL 從 0.74 降到 0.12（YOLO，主實驗組）。合併所有 N 的提示詞間 ICC，SD1.5 為 0.49（0.40–0.57），SDXL 為 0.42（0.28–0.57），但合併會被 N 的趨勢灌水；固定 N 之下的 ICC 點估計大多很小，而 SDXL 每個 N 的估計都無法與 0 區分。在抽到的種子中，SD1.5 有 91.4%（82.5–96.0）的提示詞在 k = 16 內可達，SDXL 有 82.9%（72.4–89.9）在 k = 8 內可達；在相同的 k = 8 預算下兩者都是 82.9%（72.4–89.9）。SD1.5 的保留驗證 success@8（SDXL 沒有 8/8 切分）在 N = 2 為 1.00，N = 8 為 0.40，N = 10 為 0.50。400 張人工標註與偵測器完全一致的比例為 0.56（0.51–0.61），偵測器偏差為 −0.86 個（−1.34 到 −0.46），偵測器減人工的正確率斜率差為 +0.001（−0.013 到 0.016），所以正確率的趨勢經得起稽核，但反應曲線的斜率會受量測工具影響。
 
-**Interventions and rule.** Prompt-side remedies were tested only on SD1.5 at N = 4 and
-N = 8. All 21 contrasts are exploratory, no multiplicity correction is applied, and at
-the primary confidence threshold none meets our post-hoc joint effectiveness heuristic
-(both exact-rate and mean-count CIs excluding 0). Explicit "exactly N" phrasing raises the
-count and a cluttered scene lowers it, but neither moves exact rate detectably; casual
-phrasing meets the joint heuristic only at confidence 0.15, not at 0.25 or 0.5, so it is
-not robust. The 2× remedy rule and the joint effectiveness rule are post-hoc heuristics,
-not requirements of the original proposal. A 0/16 prompt has an exact one-sided 95%
-Clopper-Pearson upper confidence bound of 17.1% on its per-prompt per-seed success
-probability (31.2% for 0/8); that is not a hard bound and not proof of impossibility.
+**介入與決策規則。** 提示詞端的補救只在 SD1.5 的 N = 4 與 N = 8 測試過。21 個對比全部是探索性的，沒有做多重比較校正；在主要信心門檻下，沒有任何一個符合我們事後訂定的「聯合有效」標準（正確率與平均數量的信賴區間都不含 0）。明確寫出「exactly N」的措辭會提高數量，雜亂的場景會降低數量，但兩者都沒有可偵測地改變正確率；口語措辭只在信心門檻 0.15 時符合聯合標準，0.25 與 0.5 都不符合，所以不穩健。2 倍補救規則與聯合有效規則都是事後的經驗法則，不是原始提案的要求。0/16 的提示詞，其「每個種子成功機率」的精確單尾 95% Clopper-Pearson 信賴上界為 17.1%（0/8 為 31.2%）；這不是硬上限，也不是不可能的證明。
+
+**FLUX.1-schnell 延伸實驗（期末報告後加做）。** 期末報告後助教建議用更先進的模型重做。我們在 Kaggle 的 T4 上以 4-bit NF4 量化執行 FLUX.1-schnell（2024 年，12B 參數，transformer 架構並加上 T5 文字編碼器），跑和 SDXL 相同的主實驗組（70 個提示詞 × 8 個種子 = 560 張，種子與 SDXL 相同），並另外人工盲標 100 張。FLUX 的 YOLO 斜率為 0.97（0.85–1.09），人工標註子集上的斜率為 1.07（0.87–1.28），而且人工減偵測器的斜率差 +0.08（−0.04 到 0.23）**包含 0**，YOLO 在 FLUX 上沒有像在 SD 模型上那樣壓低斜率。在相同 k = 8 預算下，FLUX 在 YOLO 下每個 N 的正確率都比較高（YOLO 整體 0.41，SD1.5 0.28、SDXL 0.31；人工標註子集 0.43，SD1.5 0.28、SDXL 0.30），但 N ≥ 6 時仍只有 14–36%。種子仍是最大的錯誤來源（約 62%），但 FLUX 的提示詞間 ICC 較高（各 N 0.23–0.65，N ≥ 3 的區間都大於 0），穩定答錯的提示詞也較多（21%）；其中一部分是偵測器對成串、堆疊物件的誤判（第 3.4、4.4 節）。
 
 ---
 
-## 1. What is already known, and what is missing
+## 1. 已知的事，與缺少的事
 
-The descriptive facts are not in dispute. GenEval 2 (Kamath et al., 2025) finds counting
-is the weakest skill even for the strongest models (~70% for Gemini 2.5 Flash Image,
-28.7% for SDXL). T2ICountBench (Guo et al., 2026) evaluates counting over 1–15 objects by
-drawing **four images per prompt** and scoring a prompt as successful if **at least one of
-the four** has the exact count; its best model reaches 43% under this lenient
-any-one-of-four protocol. That 43% is a prompt-level success rate under a four-sample
-budget, not per-image exact-count accuracy. NumBench (Wadhwa et al., 2026) scores 640,000
-prompts once each and shows that the requested count dominates every other factor.
+描述性的事實沒有爭議。GenEval 2（Kamath et al., 2025）發現計數即使在最強的模型上也是最弱的能力（Gemini 2.5 Flash Image 約 70%，SDXL 28.7%）。T2ICountBench（Guo et al., 2026）評估 1–15 個物件的計數，**每個提示詞畫四張**，只要**四張中有一張**數量正確就算該提示詞成功；在這種寬鬆的「四取一」規則下，最好的模型達到 43%。這個 43% 是四張預算下的提示詞層級成功率，不是每張圖的正確率。NumBench（Wadhwa et al., 2026）對 64 萬個提示詞各評分一次，顯示要求數量的影響大過其他所有因素。
 
-These benchmarks report prompt-level accuracies or success rates under small fixed
-sampling budgets. Even when a benchmark draws several images per prompt, as
-T2ICountBench does, it collapses them into a single prompt-level score; the other designs
-above either sample once or aggregate over the seeds they drew. None reports the
-**prompt × seed distribution**: how many of a fixed prompt's seeds succeed, what share of
-count variance is between prompts rather than between seeds of the same prompt, or which
-prompts never succeed within a budget. A prompt-level score cannot separate two worlds
-that need opposite advice:
+這些基準回報的是小而固定的抽樣預算下、提示詞層級的正確率或成功率。即使像 T2ICountBench 那樣每個提示詞抽多張，最後也收斂成一個提示詞層級的分數；上面其他設計要嘛只抽一次，要嘛把抽到的種子合併計算。沒有一個回報**提示詞 × 種子的分布**：同一個提示詞有多少種子成功、計數變異有多少比例來自提示詞之間而不是同一提示詞的不同種子之間、哪些提示詞在預算內從未成功。提示詞層級的分數無法分辨兩種需要相反建議的情況：
 
-- the model *can* draw six apples and this seed drew five, so retrying helps, or
-- the model never draws six apples for this prompt within a practical number of tries, so
-  resampling spends compute on a prompt that needs restructuring.
+- 模型*能*畫出六顆蘋果，只是這個種子畫了五顆，所以重試有用；或者
+- 這個提示詞在實際可行的次數內從來畫不出六顆蘋果，所以重抽是在一個需要改寫的提示詞上浪費運算。
 
-Separating them requires repeated sampling of the **same** prompt and a look at the
-distribution, not only a success indicator. Three measurements follow directly, and each
-is a research question of the proposal:
+要分開這兩種情況，需要對**同一個**提示詞重複抽樣，並看它的分布，而不只是成功與否。由此直接得出三種量測，每一種都是提案中的研究問題：
 
-| RQ | Question | Quantity |
+| RQ | 問題 | 量測 |
 |---|---|---|
-| RQ1 | Does the generated count track the requested number, and does it differ by model? | slope of mean counted objects on N, from the full bank and from the audited subset under both instruments |
-| RQ2 | Is the error structural or lottery? | ICC = between-prompt variance / total, within each N, with prompt-cluster CIs |
-| RQ3 | Which prompts never succeed, and what does resampling buy? | reachability at the sampled budget and at matched k = 8, held-out success@k, marginal images per success |
-| RQ4 | Do prompt-side changes move the count? | paired phrasing, scene and layout contrasts (SD1.5, N = 4 and N = 8 only) |
+| RQ1 | 生成的數量是否跟著要求數量走？不同模型是否不同？ | 平均計數對 N 的斜率，分別用完整圖庫與稽核子集、兩種量測工具計算 |
+| RQ2 | 錯誤是結構性的，還是抽獎？ | 每個 N 之內的 ICC = 提示詞間變異 / 總變異，附提示詞群集信賴區間 |
+| RQ3 | 哪些提示詞從未成功？重抽能換到什麼？ | 抽樣預算下與相同 k = 8 下的可達性、保留驗證 success@k、每次成功的邊際張數 |
+| RQ4 | 改提示詞能不能改變數量？ | 配對的措辭、場景、排列對比（僅 SD1.5，N = 4 與 N = 8） |
 
 ---
 
-## 2. Method
+## 2. 方法
 
-### 2.1 Sampling design
+### 2.1 抽樣設計
 
-Four arms, one image bank (`countprobe/design.py`). The reference cell is the numeral
-template, a plain white table and no layout instruction.
+四個組別，一個圖庫（`countprobe/design.py`）。參照格是數字寫法、白色素面桌子、沒有排列指示。
 
-| Arm | Prompts | Seeds | SD1.5 images | SDXL images | Question |
-|---|---|---|---|---|---|
-| main | 10 categories × 7 counts (2, 3, 4, 5, 6, 8, 10), numeral, plain, no layout (70 prompts) | 16 (SD1.5), 8 (SDXL) | 1,120 | 560 | RQ1–RQ3 |
-| phrasing | 10 categories × {4, 8} × 4 extra templates (80 prompts) | 8 | 640 | – | RQ4 |
-| scene | 10 categories × {4, 8} × 2 extra scenes (40 prompts) | 8 | 320 | – | RQ4 |
-| layout | 10 categories × {4, 8} plus a "single row" hint (20 prompts) | 8 | 160 | – | RQ4 |
-
-SD1.5 covers all four arms (2,240 images); SDXL covers the main arm only (560 images);
-the bank is 2,800 images in total. Categories are ten COCO classes (apple, banana, cup,
-bottle, book, chair, car, dog, cat, umbrella) so that a COCO detector can be used as the
-automatic counter. Seeds are deterministic per prompt (a CRC32 of the prompt id), so the
-bank is exactly reproducible.
-
-The five templates are numeral, word, explicit ("exactly N … no more, no fewer"),
-collection ("a set of N") and casual ("Can you show me a picture with N …"). The three
-scenes are a plain white table, a cluttered wooden table with other objects around, and a
-category-specific realistic location (for example apples "on a kitchen counter next to a
-cutting board and a bowl"). The layout arm appends "arranged in a single row". The proposal
-and the proposal talk named a grid layout; the run used a single row instead, so whether
-a grid helps is not tested here (deviations D8). The
-realistic scene for cars reads "parked on a street with buildings and other cars in the
-background": the prompt itself mentions other cars, which is a confound for the car
-realistic cell and is treated as such in section 5.
-
-### 2.2 Models and generation
-
-| Model | Checkpoint | Resolution | Steps | Guidance | Precision | Coverage |
+| 組別 | 提示詞 | 種子數 | SD1.5 張數 | SDXL 張數 | FLUX 張數 | 對應問題 |
 |---|---|---|---|---|---|---|
-| SD1.5 | `stable-diffusion-v1-5/stable-diffusion-v1-5` | 512 | 24 | 7.0 | fp16 | all four arms, k = 16 on the main arm |
-| SDXL | `stabilityai/stable-diffusion-xl-base-1.0` | 768 | 24 | 7.0 | fp16 | main arm only, k = 8 |
+| main（主實驗組） | 10 種物件 × 7 種數量（2, 3, 4, 5, 6, 8, 10），數字寫法、素面、無排列（70 個提示詞） | 16（SD1.5）、8（SDXL、FLUX） | 1,120 | 560 | 560 | RQ1–RQ3 |
+| phrasing（措辭） | 10 種物件 × {4, 8} × 4 種額外句型（80 個提示詞） | 8 | 640 | – | – | RQ4 |
+| scene（場景） | 10 種物件 × {4, 8} × 2 種額外場景（40 個提示詞） | 8 | 320 | – | – | RQ4 |
+| layout（排列） | 10 種物件 × {4, 8} 加上「排成一列」提示（20 個提示詞） | 8 | 160 | – | – | RQ4 |
 
-2,240 images for SD1.5 and 560 for SDXL (2,800 total), generated on one RTX 4060 Laptop
-(8 GB). SDXL is a cross-model check on the response curve and variance split rather than
-a replication of every arm. The realised generation time in the manifests averages
-3.64 s per SD1.5 image at 512 px (136 minutes for the bank) and 11.63 s per SDXL image at
-768 px (109 minutes); replicating the four-arm SD1.5 bank on SDXL at that rate would
-have taken about seven hours, which is why SDXL keeps the main arm only.
+SD1.5 涵蓋全部四組（2,240 張），SDXL 只有主實驗組（560 張），原本的圖庫共 2,800 張；期末報告後加做的 FLUX.1-schnell 也只有主實驗組（560 張），全部合計 3,360 張。物件是十個 COCO 類別（apple, banana, cup, bottle, book, chair, car, dog, cat, umbrella），這樣才能用 COCO 偵測器當自動計數器。每個提示詞的種子是固定的（由提示詞 id 的 CRC32 決定），所以圖庫可以完全重現；FLUX 與 SDXL 使用完全相同的種子。
 
-### 2.3 Measurement and audit labels
+五種句型是 numeral（數字）、word（英文數字）、explicit（「exactly N … no more, no fewer」）、collection（「a set of N」）與 casual（「Can you show me a picture with N …」）。三種場景是白色素面桌子、周圍放了其他東西的雜亂木桌，以及依物件而定的真實場景（例如蘋果「在廚房流理台上，旁邊有砧板和碗」）。排列組在句尾加上「arranged in a single row」。提案與提案簡報寫的是格狀排列，實際執行改成排成一列，所以本研究沒有測試格狀排列是否有幫助（偏差 D8）。汽車的真實場景是「停在街上，背景有建築物和其他車」：提示詞本身就提到其他車，這是汽車真實場景格的干擾因子，第 5 節會照此處理。
 
-The automatic counter is YOLO11x (COCO classes) applied to every image in one detection
-pass; counts at confidence thresholds 0.15, 0.25 and 0.5 are read from the same boxes, and
-0.25 is the primary threshold throughout. Counts are *measurements*, not a gold standard, so
-a 400-image sample is audited against human reference labels.
+### 2.2 模型與生成
 
-**Labeling protocol.** Images are sampled evenly over the seven requested counts from the
-**main arm only**, 200 per model (400 total): 28–29 images per requested count per model
-(56–58 per N when pooled), drawn round-robin over categories from the deterministic
-lowest 2–3 seeds of each prompt. The labels were counted by **one human annotator**
-(a team member) blind to the requested count: the blind contact sheets show only an image
-id and the category, never the number that was asked for, and the sample order is
-shuffled so N cannot be inferred from position. The count recorded is the number of distinct
-visible instances of the requested category; a cut fruit counts as one instance per
-visible piece, and a partially occluded or frame-cut instance counts if it is
-identifiable. Two images first recorded as "3.5" were counted as 4. The ten images with
-the largest disagreement between the human, AI and detector counts were re-checked by the
-annotator and kept; several are blurry or merged renders where any count is uncertain. There is no
-second human annotator, so there is no inter-human kappa and no adjudication; the
-proposal's criterion of ≥400 human-labelled images with two annotators, inter-human
-κ ≥ 0.6 and documented adjudication is only **partly met** (the 400 human labels exist;
-the second annotator and κ do not).
+| 模型 | Checkpoint | 解析度 | 步數 | Guidance | 精度 | 涵蓋範圍 |
+|---|---|---|---|---|---|---|
+| SD1.5 | `stable-diffusion-v1-5/stable-diffusion-v1-5` | 512 | 24 | 7.0 | fp16 | 全部四組，主實驗組 k = 16 |
+| SDXL | `stabilityai/stable-diffusion-xl-base-1.0` | 768 | 24 | 7.0 | fp16 | 只有主實驗組，k = 8 |
+| FLUX.1-schnell | `black-forest-labs/FLUX.1-schnell` | 768 | 4 | 0.0 | transformer 與 T5-XXL 為 4-bit NF4，計算 fp16 | 只有主實驗組，k = 8 |
 
-An earlier AI-generated label set on the same 400 images (`results/labels/labels.csv`,
-annotator A) is kept for comparison only. Against the human labels it agrees exactly on
-0.57 of images and within one object on 0.82, with a quadratic-weighted κ of 0.92 and a
-mean AI-minus-human difference of −0.09 objects; exact agreement falls from 0.86 at N = 2
-to 0.34 at N = 10 (`results/study/audit/human_vs_ai.json`). The AI labels track the human
-means closely but are not a substitute for per-image human counts.
+SD1.5 2,240 張、SDXL 560 張（共 2,800 張），在一台 RTX 4060 筆電（8 GB）上生成。SDXL 是對反應曲線與變異拆解的跨模型檢查，不是每一組都重做一次。manifest 記錄的實際生成時間：SD1.5 512 px 平均每張 3.64 秒（整個圖庫 136 分鐘），SDXL 768 px 每張 11.63 秒（109 分鐘）；若要在 SDXL 上重做 SD1.5 的四組圖庫，以這個速度約需七小時，這是 SDXL 只保留主實驗組的原因。
 
-The 400 labels audit the detector's bias and response curve on these main-arm images,
-and check whether the accuracy trend survives a reference that is not the detector. They
-cannot validate RQ4 (interventions), ICC, reachability or success@k.
+FLUX.1-schnell 是期末報告後加做的第三個模型（助教建議用 Gemini 或更先進的模型重做）。Gemini 的圖片 API 需付費，也不像開源模型能以固定種子重現每張圖，所以我們選擇免費、可指定種子、架構上屬於新一代的 FLUX.1-schnell：它是 12B 參數的 rectified-flow transformer，除了 CLIP 之外還使用 T5-XXL 文字編碼器，並經過蒸餾，設計上就是以 4 步、guidance 0 執行。它在 Kaggle 的免費 T4（16 GB）上執行：未量化的 transformer 約 24 GB 放不下，所以 transformer 與 T5-XXL 以 bitsandbytes 的 4-bit NF4 量化，並以 CPU offload 輪流搬上 GPU。560 張平均每張 22.4 秒（209 分鐘，單張 GPU）；以兩張 T4 平行執行時，第一個程序在第二個程序載入模型時被系統強制結束（exit code −9，推測是 CPU 記憶體不足），所以最後的版本只用一張 GPU（`notebooks/kaggle_flux.ipynb`）。NF4 量化是相對原始精度 checkpoint 的偏差，記錄在 `results/study/run_flux.json`。FLUX.1-schnell 發布於 2024 年 8 月，在本報告撰寫時已不是最新的模型；它代表的是「免費 GPU 跑得動的新一代架構」，不是最先進的商用模型。
 
-### 2.4 Statistics
+### 2.3 量測與稽核標註
 
-- **Response curve:** OLS slope of prompt-mean count on N with a 95% prompt-cluster
-  bootstrap (2,000 resamples, resampling prompts within model × N), reported per model on
-  the full main arm. On the audited subset, the same OLS slope is computed from the per-N
-  mean count (each N weighted equally) for the detector and for the human reference labels;
-  the label-minus-detector slope difference is paired by prompt cluster. The proposal
-  planned a negative-binomial mixed model with a prompt random intercept; we fit OLS on
-  prompt means instead (section 7.1).
-- **Variance decomposition:** one-way random-effects ICC(1) of the count within prompt,
-  computed per requested count with ANOVA variance components (unbalanced-group form).
-  Pooled ICC is also reported but is inflated by the N trend and is not the main
-  decomposition. Confidence intervals are 95% prompt-cluster bootstraps. "Stable wrong
-  mode" is the fraction of prompts whose most frequent counted value is a wrong value with
-  probability at least 0.5.
-- **Reachability and success@k:** a prompt is "reachable" if at least one of its seeds is
-  exact. Sampled budgets differ (SD1.5 k = 16, SDXL k = 8), so we also report a matched
-  budget of k = 8 using the first eight seeds of each prompt (all eight for SDXL) and, for
-  SD1.5, the expected reachability under a uniformly random 8-subset (the average over all
-  8-subsets, computed hypergeometrically). Reachability CIs are Wilson 95% intervals over
-  prompts; subset-average and success@k CIs are prompt-cluster bootstraps.
-- **0/n upper bounds:** a 0/16 prompt is not proof of impossibility. We report the exact
-  one-sided 95% Clopper-Pearson upper bound on its per-prompt per-seed success probability
-  p: `p_upper = 1 - 0.05^(1/n)`, which gives **17.1%** (17.075%) for 0/16 and **31.2%**
-  (31.234%) for 0/8. These are upper confidence bounds on p for that prompt; they are not
-  hard upper bounds, and they are not the fraction of prompts that are reachable.
-- **Held-out check:** for SD1.5 (16 seeds) the first eight seeds are the training half and
-  the last eight are untouched. Held-out success@k is the average over prompts of the
-  hypergeometric probability of at least one exact image in k draws without replacement
-  from the 8 test seeds; it uses only the untouched half, with no Laplace smoothing and
-  no extrapolation from the training-half success rate. SDXL has eight seeds per prompt
-  and no such split, so its held-out block is empty.
-- **Interventions:** paired contrasts against the reference cell, paired on category × N,
-  with a 95% prompt-level bootstrap. The reference cell has k = 16 seeds and intervention
-  cells k = 8, so all probabilities are per generated image. All 21 contrasts (7 pooled
-  level contrasts plus 14 per-N contrasts) are exploratory; no multiplicity correction is
-  applied. The "joint effectiveness" rule (both the exact-rate and mean-count CIs exclude
-  zero) is a post-hoc heuristic chosen after looking at the results, not a requirement of
-  the proposal.
-- **Cost:** images per success = 1 / exact rate. This is a marginal expected number of
-  generated images per exact image for the arm under its empirical per-image success
-  rate, not a per-prompt expected stopping time. The decision rule applies a post-hoc 2×
-  exact-rate factor; it can keep retry even when an alternative has fewer images per
-  success.
+自動計數器是 YOLO11x（COCO 類別），對每張圖做一次偵測；信心門檻 0.15、0.25、0.5 的計數都從同一組偵測框讀出，全文以 0.25 為主要門檻。計數是*量測*，不是標準答案，所以抽出 400 張圖，以人工標註作為參照來稽核。
+
+**標註流程。** 從**主實驗組**中，依七種要求數量平均抽樣，每個模型 200 張（共 400 張）：每個模型每個 N 28–29 張（合併為每個 N 56–58 張），在物件之間輪流抽，取每個提示詞固定的最小 2–3 個種子。標註由**一位人工標註者**（組員）在不知道要求數量的情況下完成：盲標表只顯示圖片 id 與物件類別，從不顯示要求的數量，而且樣本順序打亂，無法從位置推測 N。記錄的數量是「可見的、不同的該類別個體數」；切開的水果以每個可見的塊算一個，部分被遮擋或被畫面切到的個體只要能辨認就算。兩張最初記為「3.5」的圖算成 4。人工、AI 與偵測器分歧最大的十張圖，標註者重新檢查後保留原計數；其中幾張模糊或物件融在一起，任何計數都不確定。沒有第二位人工標註者，所以沒有標註者間的 kappa，也沒有裁定；提案中「≥400 張人工標註、兩位標註者、標註者間 κ ≥ 0.6、有記錄的裁定流程」只有**部分達成**（400 張人工標註有了，第二位標註者與 κ 沒有）。
+
+同一批 400 張圖先前有一份 AI 產生的標註（`results/labels/labels.csv`，標註者 A），只保留作對照。它和人工標註完全一致的比例是 0.57，差距在一個以內的比例是 0.82，二次加權 κ 為 0.92，AI 減人工的平均差為 −0.09 個；完全一致率從 N = 2 的 0.86 降到 N = 10 的 0.34（`results/study/audit/human_vs_ai.json`）。AI 標註的平均值很接近人工，但不能取代逐張的人工計數。
+
+這 400 張標註稽核的是偵測器在這些主實驗組圖片上的偏差與反應曲線，並檢查正確率趨勢在換成非偵測器的參照後是否仍然成立。它們無法驗證 RQ4（介入）、ICC、可達性或 success@k。
+
+**FLUX 的標註。** FLUX 另外抽 100 張主實驗組圖片，用同一支抽樣程式（`scripts/make_label_sample.py`）、同樣依 N 平均、在物件之間輪流抽（N = 2、3 各 15 張，其餘各 14 張），以相同的盲標表（`countprobe/label_tool.py`，只顯示不透明 id 與類別）與相同的計數規則，由一位組員標註（記為標註者 H，`results/labels/raw_flux.csv`、`sample_flux.csv`、`labels_flux.csv`）。抽樣前先排除 8 張在抽查時已經以未盲的方式（顯示 N 與 YOLO 計數）看過的圖（banana N = 6 與 car N = 8 各 4 張）。FLUX 的標註另外單獨稽核（`results/study/audit_flux/`），不併入上面 400 張的稽核，所以第 3.1–3.3 節的數字維持只涵蓋 SD1.5 與 SDXL。
+
+### 2.4 統計方法
+
+- **反應曲線：** 提示詞平均計數對 N 的 OLS 斜率，附 95% 提示詞群集 bootstrap（2,000 次重抽，在模型 × N 之內重抽提示詞），在完整主實驗組上逐模型回報。在稽核子集上，偵測器與人工標註都用每個 N 的平均計數（每個 N 權重相同）計算相同的 OLS 斜率；人工減偵測器的斜率差以提示詞群集配對。提案原本計畫用含提示詞隨機截距的負二項混合模型；我們改用提示詞平均值的 OLS（第 7.1 節）。
+- **變異拆解：** 同一提示詞之內計數的單因子隨機效應 ICC(1)，在每個要求數量之內，以 ANOVA 變異成分（不平衡組的形式）計算。合併所有 N 的 ICC 也會回報，但它被 N 的趨勢灌水，不是主要的拆解。信賴區間是 95% 提示詞群集 bootstrap。「穩定答錯」指的是：提示詞最常出現的計數是錯的、且出現機率至少 0.5 的提示詞比例。
+- **可達性與 success@k：** 只要至少一個種子數量正確，提示詞就算「可達」。抽樣預算不同（SD1.5 k = 16，SDXL 與 FLUX k = 8），所以我們也回報相同的 k = 8 預算：取每個提示詞的前 8 個種子（SDXL、FLUX 就是全部 8 個），以及 SD1.5 在隨機 8 個子集下的期望可達性（對所有 8 個子集取平均，以超幾何分布計算）。可達性的信賴區間是對提示詞的 Wilson 95% 區間；子集平均與 success@k 的信賴區間是提示詞群集 bootstrap。
+- **0/n 上界：** 0/16 的提示詞不是不可能的證明。我們回報它「每個種子成功機率」p 的精確單尾 95% Clopper-Pearson 上界：`p_upper = 1 - 0.05^(1/n)`，0/16 為 **17.1%**（17.075%），0/8 為 **31.2%**（31.234%）。這是該提示詞 p 的信賴上界，不是硬上限，也不是可達提示詞的比例。
+- **保留驗證：** SD1.5（16 個種子）以前 8 個種子為訓練半，後 8 個完全不碰。保留驗證 success@k 是對提示詞平均「從 8 個測試種子中不放回抽 k 個、至少一張正確」的超幾何機率；只用未碰過的那一半，不做 Laplace 平滑，也不從訓練半的成功率外推。SDXL 與 FLUX 每個提示詞只有 8 個種子，沒有這種切分，所以它們的保留驗證是空的。
+- **介入：** 對參照格的配對對比，以物件 × N 配對，附 95% 提示詞層級 bootstrap。參照格有 k = 16 個種子，介入格 k = 8，所以所有機率都是「每張生成圖」的機率。21 個對比（7 個合併層級對比加上 14 個各 N 對比）全部是探索性的，沒有做多重比較校正。「聯合有效」規則（正確率與平均數量的信賴區間都不含 0）是看過結果後訂的經驗法則，不是提案的要求。
+- **成本：** 每次成功的張數 = 1 / 正確率。這是在該組經驗的每張成功率下，「每得到一張正確圖需要生成的邊際期望張數」，不是每個提示詞的期望停止時間。決策規則套用事後訂的 2 倍正確率門檻；即使替代方案每次成功的張數比較少，它也可能保留重試。
+- **FLUX 的三模型比較（第 4.4 節）：** 為了在相同預算下比較，三個模型都取每個提示詞的前 8 個種子（SD1.5 取 16 個中的前 8 個）。錯誤（計數減 N）的變異以依序平方和拆成 N、物件、N × 物件與種子（殘差）四部分，這是描述性的拆解，沒有信賴區間（`scripts/flux_summary.py`）。
 
 ---
 
-## 3. What the detector is worth (TA-1)
+## 3. 偵測器值多少（TA-1）
 
-### 3.1 What was labelled
+### 3.1 標註了什麼
 
-400 images were sampled evenly over the seven requested counts from the main arm of both
-models: 200 SD1.5 and 200 SDXL, 28–29 per requested count per model (56–58 per N pooled),
-with categories taken round-robin. Each prompt contributes its deterministic lowest 2–3
-seeds. The labels are **human counts** from one annotator blind to N (section 2.3); there
-is no second human annotator, no inter-human kappa and no adjudication. The labels audit the
-detector's bias and response curve on these main-arm images and check whether the
-accuracy N-trend survives a reference that is not the detector; they cannot validate RQ4,
-ICC, reachability or success@k.
+從兩個模型的主實驗組，依七種要求數量平均抽出 400 張：SD1.5 200 張、SDXL 200 張，每個模型每個 N 28–29 張（合併每個 N 56–58 張），物件輪流抽。每個提示詞貢獻它固定的最小 2–3 個種子。標註是一位不知道 N 的標註者的**人工計數**（第 2.3 節）；沒有第二位人工標註者、沒有標註者間 kappa、沒有裁定。這些標註稽核偵測器在這些主實驗組圖片上的偏差與反應曲線，並檢查正確率的 N 趨勢在換成非偵測器的參照後是否成立；它們無法驗證 RQ4、ICC、可達性或 success@k。
 
-### 3.2 The detector drifts with the count, especially at the top
+### 3.2 偵測器隨數量漂移，尤其在高數量
 
-| N | images | agreement | YOLO exact | human exact | bias [95% CI] | MAE [95% CI] | κ | weighted κ |
+| N | 張數 | 一致率 | YOLO 正確率 | 人工正確率 | 偏差 [95% CI] | MAE [95% CI] | κ | 加權 κ |
 |---|---|---|---|---|---|---|---|---|
 | 2 | 56 | 0.80 | 0.75 | 0.73 | −0.11 [−0.33, 0.11] | 0.29 [0.12, 0.47] | 0.49 | 0.64 |
 | 3 | 56 | 0.70 | 0.27 | 0.21 | +0.07 [−0.09, 0.26] | 0.36 [0.20, 0.54] | 0.66 | 0.93 |
@@ -250,137 +112,84 @@ ICC, reachability or success@k.
 | 8 | 58 | 0.34 | 0.16 | 0.12 | −0.79 [−1.97, 0.22] | 2.00 [1.21, 2.93] | 0.28 | 0.75 |
 | 10 | 58 | 0.34 | 0.12 | 0.07 | −2.74 [−5.07, −0.92] | 3.33 [1.66, 5.51] | 0.50 | 0.68 |
 
-"signed bias" is YOLO minus the human count; "agreement" is the fraction of audited
-images on which the detector count equals the reference count. All intervals are 95%
-prompt-cluster bootstraps over `(model, prompt_id)` clusters within model × N.
+「偏差」是 YOLO 減人工計數；「一致率」是偵測器計數等於參照計數的稽核圖片比例。所有區間都是在模型 × N 之內，對 `(model, prompt_id)` 群集做的 95% 提示詞群集 bootstrap。
 
-The signed bias is **not strictly monotone**: it is slightly positive at N = 3 and
-shrinks again from N = 6 to N = 8, while MAE rises monotonically from 0.29 to 3.33
-objects. At N = 2 the detector's signed error
-averages −0.11 objects and it agrees exactly with the human count on 80% of audited
-images; the YOLO exact-count rate there is 0.75 and the human exact rate 0.73, so the 80%
-is **agreement, not exact-count accuracy**. At N = 10 the bias averages −2.74 objects, MAE
-is 3.33, and exact agreement is 34% (YOLO exact rate 0.12, human exact rate 0.07); the 34%
-is again agreement, not exact rate. Over all 400 audited images, detector–human agreement
-is 0.5625 (95% CI 0.514–0.614), signed bias −0.865 (−1.336 to −0.464) and MAE 1.40
-(1.04–1.84).
+帶正負號的偏差**不是嚴格單調**：在 N = 3 時略為正，在 N = 6 到 N = 8 之間又縮小；而 MAE 從 0.29 單調上升到 3.33 個。N = 2 時偵測器的帶號誤差平均 −0.11 個，和人工計數完全一致的比例是 80%；此時 YOLO 正確率 0.75、人工正確率 0.73，所以 80% 是**一致率，不是正確率**。N = 10 時偏差平均 −2.74 個，MAE 3.33，完全一致率 34%（YOLO 正確率 0.12，人工正確率 0.07）；34% 同樣是一致率，不是正確率。在全部 400 張稽核圖上，偵測器與人工的一致率為 0.5625（95% CI 0.514–0.614），帶號偏差 −0.865（−1.336 到 −0.464），MAE 1.40（1.04–1.84）。
 
-The detector's bias is similar across the two models on descriptive splits: exact
-agreement 0.54 on SD1.5 against 0.58 on SDXL, mean signed bias −0.87 against −0.86
-objects. This is not a formal model×N test (no cluster CIs are reported for those splits),
-but it does not suggest that the drift is specific to one generator's image style.
+偵測器的偏差在兩個模型之間的描述性分組上相似：一致率 SD1.5 0.54、SDXL 0.58，平均帶號偏差 −0.87 對 −0.86 個。這不是正式的模型 × N 檢定（這些分組沒有回報群集信賴區間），但不顯示漂移只發生在某一個生成器的圖片風格上。
 
-Agreement and κ are reported for completeness. Cohen's κ on "is this image exact" is
-0.608 (95% CI 0.524–0.686) and the quadratic-weighted κ on the counts is 0.743
-(0.623–0.871). These are **detector–human agreement**, not inter-human kappa, and they
-should not be read as a correction of the headline results: when almost no image is
-exactly right at high N, "both raters agree it is wrong" carries little information, and
-the per-N κ is unstable (0.49 at N = 2, 0.55 at N = 5, 0.28 at N = 8, 0.50 at N = 10).
-That is why the paired difference and the slope comparison carry the argument instead
-of κ.
+一致率與 κ 只是為了完整而回報。「這張圖是否正確」的 Cohen's κ 為 0.608（95% CI 0.524–0.686），計數的二次加權 κ 為 0.743（0.623–0.871）。這些是**偵測器與人工的一致程度**，不是標註者間 kappa，也不應被當成主要結果的校正：在高 N 時幾乎沒有圖片完全正確，「兩者都同意它是錯的」提供的資訊很少，而且每個 N 的 κ 不穩定（N = 2 為 0.49，N = 5 為 0.55，N = 8 為 0.28，N = 10 為 0.50）。所以論證靠的是配對差與斜率比較，而不是 κ。
 
-As a sensitivity check only, a crude additive per-N bias correction applied to the
-detector counts of the 2,400 unlabelled images moves overall exact rate from 0.2296 to
-0.2171, a difference of −0.0125 (95% CI −0.0351 to 0.0104); the N-slope of exact rate
-changes from −0.0628 to −0.0596 and keeps its direction. This correction is not applied
-to any headline number.
+僅作為敏感度檢查：對 2,400 張未標註圖片的偵測器計數套用粗略的「每個 N 加減一個偏差」校正，整體正確率從 0.2296 變成 0.2171，差 −0.0125（95% CI −0.0351 到 0.0104）；正確率對 N 的斜率從 −0.0628 變成 −0.0596，方向不變。這個校正沒有用在任何主要數字上。
 
-![Detector exact-count rate against human reference labels by requested count](figures/judge_vs_human_by_n.png)
+![偵測器正確率與人工參照標註，依要求數量](figures/judge_vs_human_by_n.png)
 
-![Detector bias against the human count by requested count](figures/judge_bias_by_n.png)
+![偵測器相對人工計數的偏差，依要求數量](figures/judge_bias_by_n.png)
 
-![Judge–reference agreement and kappa by requested count](figures/agreement_by_n.png)
+![偵測器與參照的一致率與 kappa，依要求數量](figures/agreement_by_n.png)
 
-The first two figures show the detector and the human labels on the same 400
-images; the third shows exact agreement and both κ values by N. Interval bars are 95%
-prompt-cluster bootstrap intervals; the κ lines are point estimates.
+前兩張圖是偵測器與人工標註在同樣 400 張圖上的結果；第三張是各 N 的完全一致率與兩種 κ。誤差棒是 95% 提示詞群集 bootstrap 區間；κ 的線是點估計。
 
-### 3.3 What that does and does not change
+### 3.3 這改變了什麼，又沒改變什麼
 
-**The accuracy trend survives.** Measuring exact-count accuracy with the detector and
-with the human labels gives the same direction. The overall paired difference in exact
-rate (judge minus reference) is 0.030 (95% CI −0.010 to 0.072). Per N the interval
-includes zero except at N = 5, where YOLO's exact rate is higher than the human one
-(+0.155, 0.035 to 0.288), and it touches zero at N = 6 (−0.183 to 0.000). Fitting exact
-rate on N gives a slope of −0.0605 (95% CI −0.0765 to −0.0426) for the detector and
-−0.0615 (−0.0756 to −0.0461) for the human labels; the judge-minus-reference slope
-difference is +0.0009 (95% CI −0.0129 to 0.0163), which includes zero. Both directions are decreasing. The statement "exact
-accuracy falls as N grows" is therefore not an artefact of the instrument on this subset.
-The trend direction also holds at confidence thresholds 0.15 and 0.5 (Appendix A).
+**正確率趨勢成立。** 用偵測器和用人工標註量測正確率，方向相同。正確率的整體配對差（偵測器減參照）為 0.030（95% CI −0.010 到 0.072）。各 N 的區間都包含 0，只有 N = 5 例外，該處 YOLO 的正確率高於人工（+0.155，0.035 到 0.288），而 N = 6 的區間剛好碰到 0（−0.183 到 0.000）。把正確率對 N 迴歸，偵測器斜率為 −0.0605（95% CI −0.0765 到 −0.0426），人工標註為 −0.0615（−0.0756 到 −0.0461）；偵測器減參照的斜率差為 +0.0009（95% CI −0.0129 到 0.0163），包含 0。兩者方向都是下降。所以「正確率隨 N 增加而下降」在這個子集上不是量測工具造成的假象。這個趨勢方向在信心門檻 0.15 與 0.5 下也成立（附錄 A）。
 
-**The response-curve slope does not survive as a YOLO-only statement.** Mean counted
-objects is different. On the audited subset the human mean at N = 10 is **11.66** objects
-for SD1.5 against the detector's **8.76**, and **14.69** for SDXL against **12.10**. Over the
-seven counts, the human means rise at 1.242 objects per requested object for SD1.5
-(detector 0.927) and 1.519 for SDXL (detector 1.241). The paired label-minus-detector
-slope difference is +0.315 (95% CI 0.027 to 0.684) for SD1.5 and +0.278 (95% CI 0.061 to
-0.584) for SDXL; both exclude zero at the primary threshold. The detector therefore
-understates the response at high N. On SD1.5, however, the human-label slope interval
-(0.890 to 1.728) includes 1, so we do not claim significant overshoot there: the human
-labels are compatible with a one-to-one response, whereas the YOLO-only curve suggests
-saturation near eight. On SDXL the human-label interval (1.159 to 2.005) excludes 1 and
-supports overshoot. The earlier AI labels gave almost the same means (11.69 and 14.62 at
-N = 10), so this conclusion does not depend on which of the two label sets is used. Thus the claim that the model
-"saturates around eight objects" is an instrument effect for SD1.5, and the estimated
-response slope depends on which instrument is used.
+**反應曲線的斜率不能只用 YOLO 下結論。** 平均計數就不同了。在稽核子集上，SD1.5 在 N = 10 的人工平均是 **11.66** 個，偵測器是 **8.76**；SDXL 人工 **14.69**，偵測器 **12.10**。在七種數量上，人工平均每多要求一個就多 1.242 個（SD1.5，偵測器 0.927），SDXL 為 1.519（偵測器 1.241）。人工減偵測器的配對斜率差 SD1.5 為 +0.315（95% CI 0.027 到 0.684），SDXL 為 +0.278（95% CI 0.061 到 0.584）；兩者在主要門檻下都不含 0。所以偵測器低估了高 N 時的反應。但在 SD1.5，人工標註的斜率區間（0.890 到 1.728）包含 1，所以我們不宣稱它顯著多畫：人工標註與一比一的反應相容，而只看 YOLO 的曲線會以為在八個左右飽和。SDXL 的人工區間（1.159 到 2.005）不含 1，支持多畫。先前的 AI 標註給出幾乎相同的平均值（N = 10 時 11.69 與 14.62），所以這個結論不取決於用哪一份標註。因此「模型在八個左右飽和」對 SD1.5 而言是量測工具造成的，而估計出的反應斜率取決於用哪種量測工具。
 
-**Threshold dependence.** The label-detector slope difference excludes zero at the
-primary threshold 0.25 and at 0.5, but includes zero at 0.15: SD1.5 +0.165
-(−0.068 to 0.434) and SDXL +0.155 (−0.006 to 0.374) at 0.15, against +0.315
-(0.027–0.684) and +0.278 (0.061–0.584) at 0.25. The response-curve bias is therefore
-robust at the primary threshold and at 0.5, but threshold-dependent; the full sensitivity
-table is Appendix A.
+**對門檻的依賴。** 人工減偵測器的斜率差在主要門檻 0.25 與 0.5 下不含 0，但在 0.15 下包含 0：0.15 時 SD1.5 +0.165（−0.068 到 0.434）、SDXL +0.155（−0.006 到 0.374），而 0.25 時為 +0.315（0.027–0.684）與 +0.278（0.061–0.584）。所以反應曲線的偏差在主要門檻與 0.5 下穩健，但取決於門檻；完整的敏感度表在附錄 A。
 
-**Agreement with the audit does not correct the headline results.** The 400 labels are
-human counts from one annotator; there is no second human annotator and no inter-human κ.
-The audit bounds the detector here and is not used to correct any headline number.
+**和稽核一致不代表校正了主要結果。** 這 400 張標註是一位標註者的人工計數；沒有第二位人工標註者，也沒有標註者間 κ。這裡的稽核用來界定偵測器的誤差範圍，沒有用來校正任何主要數字。
 
-![Mean count and exact-count rate: YOLO vs human reference labels](figures/human_overlay.png)
+![平均計數與正確率：YOLO 與人工參照標註](figures/human_overlay.png)
 
-The left panel shows that for SD1.5 YOLO's mean line bends over after N = 6 while the
-human means keep climbing; for SDXL both lines rise, with the reference labels
-higher at N = 10. The right panel shows that the reference exact-rate line follows YOLO's
-declining trend, which is the trend the accuracy claim rests on.
+左圖顯示 SD1.5 的 YOLO 平均線在 N = 6 之後彎下來，而人工平均持續上升；SDXL 兩條線都上升，N = 10 時參照標註較高。右圖顯示參照標註的正確率線跟著 YOLO 的下降趨勢走，而正確率的結論正是建立在這個趨勢上。這張圖只畫 SD1.5 與 SDXL 的 400 張標註；FLUX 的稽核在第 3.4 節。
+
+### 3.4 FLUX.1-schnell 的偵測器稽核
+
+FLUX 的 100 張人工標註（第 2.3 節）單獨稽核，結果在 `results/study/audit_flux/`。
+
+| N | 張數 | 一致率 | YOLO 正確率 | 人工正確率 | 偏差 [95% CI] | MAE |
+|---|---|---|---|---|---|---|
+| 2 | 15 | 0.67 | 0.60 | 0.87 | −0.40 [−1.07, 0.12] | 0.53 |
+| 3 | 15 | 0.73 | 0.47 | 0.60 | −0.33 [−0.73, 0.00] | 0.33 |
+| 4 | 14 | 0.50 | 0.50 | 0.43 | −0.57 [−1.40, 0.27] | 1.00 |
+| 5 | 14 | 0.79 | 0.21 | 0.29 | +0.14 [−0.15, 0.47] | 0.29 |
+| 6 | 14 | 0.57 | 0.07 | 0.36 | −0.43 [−1.54, 0.33] | 1.00 |
+| 8 | 14 | 0.64 | 0.21 | 0.29 | −1.71 [−3.62, −0.36] | 1.71 |
+| 10 | 14 | 0.57 | 0.21 | 0.14 | −0.50 [−1.50, 0.15] | 0.79 |
+| 全部 | 100 | 0.64 [0.54, 0.74] | 0.33 | 0.43 | −0.54 [−0.90, −0.23] | 0.80 [0.51, 1.13] |
+
+和 SD 模型相比，YOLO 在 FLUX 的圖上比較準：一致率 0.64（SD1.5 0.54、SDXL 0.58），平均偏差 −0.54 個（SD1.5 −0.87、SDXL −0.86）。人工減偵測器的反應斜率差為 **+0.08（−0.04 到 0.23），包含 0**（偵測器 0.99 [0.80, 1.19]，人工 1.07 [0.87, 1.28]）；SD 模型的差 +0.31 與 +0.28 都不含 0。所以 FLUX 斜率約為 1 的結果不是偵測器壓出來的。
+
+但正確率的趨勢在 FLUX 上**方向相同、陡度不同**：偵測器的正確率對 N 斜率為 −0.051（−0.083 到 −0.019），人工為 −0.075（−0.100 到 −0.043），差 +0.024（0.001 到 0.045）不含 0。原因是 YOLO 在 FLUX 的低數量圖上也會少數（N = 2 時 YOLO 正確率 0.60，人工 0.87），整體上 YOLO 低估了 FLUX 的正確率（配對差 −0.10 [−0.17, −0.03]）。因此「FLUX 正確率隨 N 下降」成立，但 YOLO 會讓下降看起來比較平緩。
+
+偏差集中在少數物件上（`results/study/flux/flux_by_category.csv`；每類 7–14 張，僅作描述）：
+
+| 物件 | 張數 | FLUX 實際誤差（人工減 N） | YOLO 看到的誤差（YOLO 減 N） | 解讀 |
+|---|---|---|---|---|
+| car | 9 | 0.00 | −2.11 | 少數**完全來自偵測器**：FLUX 平均畫得剛好，YOLO 漏數 |
+| banana | 14 | −1.50 | −2.29 | FLUX **本身就少畫**香蕉；YOLO 把成串的香蕉數成更少，再多少 0.8 根 |
+| book | 14 | +1.64 | +0.07 | FLUX **多畫**書，但 YOLO 把疊在一起的書少數，剛好抵消；一致率只有 0.14 |
+
+抽查的圖片也符合這個模式：FLUX 常把香蕉畫成一串，YOLO 只數到 1–2 根；N = 8 的汽車圖常畫出 10–12 台，YOLO 又少數 1–4 台。這代表在 FLUX 上，「物件之間的差異」有一部分是**偵測器對特定物件的誤判**，而不是生成器的特性（第 4.4 節）。每個 N 只有 14–15 張、只有一位標註者，各 N 與各物件的數字信賴區間都很寬；整體的一致率、偏差與斜率差比較可靠。
+
+![FLUX：偵測器正確率與人工參照標註，依要求數量](figures/flux_judge_vs_human_by_n.png)
+
+![FLUX：偵測器相對人工計數的偏差，依要求數量](figures/flux_judge_bias_by_n.png)
 
 ---
 
-## 4. Results: is it the prompt or the dice roll?
+## 4. 結果：是提示詞，還是擲骰子？
 
-### 4.1 The number is read, but the count is dispersed (RQ1)
+### 4.1 數字有被讀到，但數量很分散（RQ1）
 
-SD1.5 on the main arm (70 prompts, 16 seeds each) gives a full-bank YOLO response slope of
-**0.89 (95% CI 0.70–1.10)** counted objects per requested object. SDXL on the same prompt
-grid (70 prompts, k = 8) gives **1.28 (95% CI 1.06–1.53)**. These are detector slopes.
-The audited 200-image-per-model subset changes the estimate: the human-label slope
-is **1.24 (0.89–1.73)** on SD1.5 against the detector's **0.93 (0.67–1.20)** on the same
-images, and **1.52 (1.16–2.00)** on SDXL against the detector's **1.24 (1.00–1.51)**. The
-paired label-minus-detector slope difference is **+0.31 (0.03–0.68)** on SD1.5 and
-**+0.28 (0.06–0.58)** on SDXL. So the full-bank YOLO slope of 0.89 is not an unqualified
-headline: the detector understates the slope, the SD1.5 reference slope CI includes 1 (no
-significant overshoot), and the apparent saturation in YOLO is instrument-dependent. The
-comparison across thresholds is in Appendix A: the reliability slopes and the accuracy
-trend directions hold at 0.15/0.25/0.5, but the magnitude of the SD1.5 slope changes
-(1.016 at 0.15, 0.891 at 0.25, 0.695 at 0.5); the label-detector slope difference is
-robust at 0.25 and 0.5 and includes 0 at 0.15.
+SD1.5 主實驗組（70 個提示詞，各 16 個種子）的完整圖庫 YOLO 反應斜率為**每多要求一個、多數到 0.89 個（95% CI 0.70–1.10）**。SDXL 在相同的提示詞格（70 個提示詞，k = 8）上為 **1.28（95% CI 1.06–1.53）**。這些是偵測器的斜率。每個模型 200 張的稽核子集改變了估計：SD1.5 人工標註斜率為 **1.24（0.89–1.73）**，同樣圖片上的偵測器為 **0.93（0.67–1.20）**；SDXL 人工 **1.52（1.16–2.00）**，偵測器 **1.24（1.00–1.51）**。人工減偵測器的配對斜率差 SD1.5 為 **+0.31（0.03–0.68）**，SDXL 為 **+0.28（0.06–0.58）**。所以完整圖庫的 YOLO 斜率 0.89 不能不加條件地當作主要結論：偵測器低估了斜率，SD1.5 的參照斜率區間包含 1（沒有顯著多畫），而 YOLO 看到的飽和取決於量測工具。跨門檻的比較在附錄 A：可靠度斜率與正確率趨勢方向在 0.15/0.25/0.5 下都成立，但 SD1.5 斜率的大小會變（0.15 時 1.016，0.25 時 0.891，0.5 時 0.695）；人工減偵測器的斜率差在 0.25 與 0.5 下穩健，在 0.15 下包含 0。
 
-**H1 was sublinear/saturating, not slope = 0.** The proposal's H1 predicted that
-E[counted | N] grows sublinearly and saturates, with a slope well below 1 especially for
-N ≥ 6. We do not find a strongly sublinear response on SD1.5 at these counts: both the
-full-bank YOLO slope and the human-label slope include 1 at the primary threshold.
-On SDXL the full-bank YOLO slope and the reference-label slope are above 1. The H1
-sublinear/saturating prediction is therefore not supported at the primary threshold; H1
-did not predict a slope of zero, and we do not report one.
+**H1 預測的是次線性／飽和，不是斜率 = 0。** 提案的 H1 預測 E[計數 | N] 以次線性成長並飽和，斜率遠小於 1，尤其在 N ≥ 6。在這些數量上，我們在 SD1.5 沒有看到強烈的次線性反應：完整圖庫的 YOLO 斜率與人工標註斜率在主要門檻下都包含 1。SDXL 的完整圖庫 YOLO 斜率與參照標註斜率都大於 1。所以 H1 的次線性／飽和預測在主要門檻下不被支持；H1 沒有預測斜率為零，我們也沒有回報斜率為零。
 
-The dispersion is the finding. At N = 10 on SD1.5, the *mean* under YOLO is 8.71, within
-1.3 objects of the request, while only 9% of individual images hit it (exact rate
-0.0875). That "within 1.3" statement is **YOLO/SD1.5 only**: on the audited subset the
-human mean at N = 10 is 11.66 (1.66 above the request), and SDXL's YOLO mean
-is 12.42 (2.42 above). Even setting aside the instrument's mean, the per-image spread is
-large (SD 5.2 at N = 8 and N = 10 on SD1.5), so an accuracy number alone says little
-about whether the model "knows" the number. The practical question is how many samples
-are needed for one exact image, which success@k and images per success answer.
+分散才是發現。SD1.5 在 N = 10 時，YOLO 下的*平均*是 8.71，與要求只差 1.3 個，但只有 9% 的個別圖片剛好正確（正確率 0.0875）。「差 1.3 個以內」**只是 YOLO／SD1.5 的說法**：在稽核子集上 N = 10 的人工平均是 11.66（比要求多 1.66），而 SDXL 的 YOLO 平均是 12.42（多 2.42）。即使不管量測工具的平均，每張圖之間的分散也很大（SD1.5 在 N = 8 與 N = 10 的標準差為 5.2），所以單看正確率，很難判斷模型是否「知道」這個數字。實際的問題是：要抽幾張才能得到一張正確的圖，這由 success@k 與每次成功的張數回答。
 
-| N | prompts | seeds | E[counted] | SD | exact rate | reachable | never reachable |
+| N | 提示詞 | 種子 | E[計數] | 標準差 | 正確率 | 可達 | 從未達到 |
 |---|---|---|---|---|---|---|---|
 | 2 | 10 | 16 | 2.18 | 1.01 | 0.61 | 1.00 | 0.00 |
 | 3 | 10 | 16 | 3.11 | 1.28 | 0.38 | 1.00 | 0.00 |
@@ -390,82 +199,48 @@ are needed for one exact image, which success@k and images per success answer.
 | 8 | 10 | 16 | 8.49 | 5.23 | 0.09 | 0.80 | 0.20 |
 | 10 | 10 | 16 | 8.71 | 5.20 | 0.09 | 0.80 | 0.20 |
 
-SD1.5 main arm, YOLO at the primary threshold. "Reachable" is the fraction of prompts
-with at least one exact image among the 16 seeds.
+SD1.5 主實驗組，主要門檻下的 YOLO。「可達」是 16 個種子中至少有一張正確圖的提示詞比例。
 
-![Number-response curve on the main arm](figures/response_curve.png)
+![主實驗組的數量反應曲線](figures/response_curve.png)
 
-Points are per-N means; error bars are **±1 SD across images (not confidence
-intervals)**. The legend slopes are OLS fits of prompt-mean count on N; the stars are
-human-label means on the 400-image audit subset (200 per model).
+點是各 N 的平均；誤差棒是**圖片之間的 ±1 標準差（不是信賴區間）**。圖例中的斜率是提示詞平均計數對 N 的 OLS 擬合；星號是 400 張稽核子集（每個模型 200 張）的人工標註平均。圖中也畫了 FLUX.1-schnell（第 4.4 節）。
 
-### 4.1b SDXL repeats the pattern and overshoots
+### 4.1b SDXL 重複同樣的模式，而且多畫
 
-SDXL on the same prompt grid (k = 8) gives a steeper full-bank YOLO response: **1.28
-counted objects per requested object (95% CI 1.06–1.53)**, and the human-label
-slope on the audited subset is **1.52 (1.16–2.00)**. Its exact accuracy is better at low
-counts (0.74 at N = 2 against SD1.5's 0.61) and barely better at the top (0.12 against
-0.09 under YOLO). At N = 10 under YOLO its mean is 12.42; on the audited subset the
-human mean is 14.69. At these counts, SDXL's error is not under-drawing but
-over-drawing.
+SDXL 在相同提示詞格（k = 8）上的完整圖庫 YOLO 反應比較陡：**每多要求一個、多數到 1.28 個（95% CI 1.06–1.53）**，稽核子集上的人工標註斜率為 **1.52（1.16–2.00）**。它在低數量的正確率比較好（N = 2 時 0.74，SD1.5 0.61），在最高數量只好一點點（YOLO 下 0.12 對 0.09）。N = 10 時 YOLO 平均為 12.42；稽核子集的人工平均是 14.69。在這些數量上，SDXL 的錯誤不是少畫，而是多畫。
 
-Reachability is measured on different budgets: SDXL has k = 8 seeds per prompt, so its
-sampled reachability is **0.829 (95% CI 0.724–0.899)** at k = 8, against SD1.5's
-**0.914 (0.825–0.960)** at k = 16. That is not a like-for-like comparison. At the matched
-budget k = 8 the first-8 reachability is **0.829 (0.724–0.899)** for both models, and
-SD1.5's average over all 8-subsets is **0.783 (0.712–0.848)**; per-N matched values can go
-either way (at N = 8, SD1.5's first-8 reachability is 0.60 against SDXL's 0.80). SDXL's
-lower sampled figure largely reflects its smaller seed budget, so the matched k = 8
-numbers are the comparison to use.
+可達性是在不同的預算下量測的：SDXL 每個提示詞有 k = 8 個種子，所以它的抽樣可達性是 k = 8 下的 **0.829（95% CI 0.724–0.899）**，而 SD1.5 是 k = 16 下的 **0.914（0.825–0.960）**。這不是同基準的比較。在相同的 k = 8 預算下，前 8 個種子的可達性兩個模型都是 **0.829（0.724–0.899）**，SD1.5 對所有 8 個子集的平均是 **0.783（0.712–0.848）**；各 N 的相同預算數值兩個方向都有（N = 8 時 SD1.5 前 8 個種子的可達性 0.60，SDXL 0.80）。SDXL 較低的抽樣數字主要反映它較小的種子預算，所以應該用相同 k = 8 的數字比較。
 
 | N | 2 | 3 | 4 | 5 | 6 | 8 | 10 |
 |---|---|---|---|---|---|---|---|
-| SDXL E[counted] | 2.24 | 3.10 | 4.54 | 5.49 | 7.05 | 9.49 | 12.42 |
-| SDXL exact rate | 0.74 | 0.48 | 0.36 | 0.20 | 0.16 | 0.14 | 0.12 |
-| SDXL never reachable (k = 8) | 0.00 | 0.10 | 0.00 | 0.10 | 0.40 | 0.20 | 0.40 |
+| SDXL E[計數] | 2.24 | 3.10 | 4.54 | 5.49 | 7.05 | 9.49 | 12.42 |
+| SDXL 正確率 | 0.74 | 0.48 | 0.36 | 0.20 | 0.16 | 0.14 | 0.12 |
+| SDXL 從未達到（k = 8） | 0.00 | 0.10 | 0.00 | 0.10 | 0.40 | 0.20 | 0.40 |
 
-The SDXL per-N ICC point estimates are mostly small and every CI includes zero
-(section 4.2); we do not conclude that SDXL's error is purely seed-driven or that its
-between-prompt variance is zero.
+SDXL 各 N 的 ICC 點估計大多很小，而且每個信賴區間都包含 0（第 4.2 節）；我們不下結論說 SDXL 的錯誤純粹由種子造成，或它的提示詞間變異為零。
 
-### 4.2 Most of the error is the die at small counts, more of it is the prompt at N = 6–8 (RQ2)
+### 4.2 小數量時錯誤大多來自骰子，N = 6–8 時更多來自提示詞（RQ2）
 
-The pooled ICC for SD1.5 is 0.492 (95% CI 0.398–0.566) and for SDXL 0.423 (0.279–0.567),
-but those numbers are inflated by pooling counts whose means differ by construction (the
-N trend itself counts as between-prompt variance). The honest decomposition is the
-within-count one:
+SD1.5 合併所有 N 的 ICC 為 0.492（95% CI 0.398–0.566），SDXL 為 0.423（0.279–0.567），但這些數字被「合併了平均值本來就不同的數量」灌水（N 的趨勢本身被算成提示詞間變異）。誠實的拆解是固定 N 之內的：
 
 | N | 2 | 3 | 4 | 5 | 6 | 8 | 10 |
 |---|---|---|---|---|---|---|---|
 | SD1.5 ICC [95% CI] | 0.249 [−0.021, 0.327] | 0.109 [−0.030, 0.227] | 0.033 [−0.046, 0.189] | 0.136 [0.015, 0.265] | 0.330 [0.114, 0.394] | 0.315 [0.027, 0.407] | 0.237 [0.037, 0.375] |
 | SDXL ICC [95% CI] | 0.190 [−0.060, 0.238] | −0.074 [−0.115, 0.011] | 0.054 [−0.044, 0.216] | −0.021 [−0.100, 0.080] | 0.023 [−0.055, 0.220] | 0.112 [−0.083, 0.183] | 0.226 [−0.022, 0.438] |
 
-On SD1.5 the within-count ICC point estimates are small at N = 2–5 (0.03–0.25) and rise
-to 0.33 and 0.32 at N = 6 and N = 8, with CIs above zero at N = 5–10 (at N = 2, 3 and 4
-the CIs include zero). At N = 6–8 roughly a third of the count variance is between
-prompts. On SDXL the per-N point estimates range from −0.074 to 0.226, are mostly small,
-and **every CI includes zero** (N = 10 is 0.226 [−0.022, 0.438]). We cannot say that
-SDXL's error is "seed-driven throughout", nor that its between-prompt variance is exactly
-zero; the data simply do not distinguish it from zero at these sample sizes.
+在 SD1.5，固定 N 的 ICC 點估計在 N = 2–5 時很小（0.03–0.25），在 N = 6 與 N = 8 升到 0.33 與 0.32，N = 5–10 的信賴區間都大於 0（N = 2、3、4 的區間包含 0）。在 N = 6–8，大約三分之一的計數變異來自提示詞之間。在 SDXL，各 N 的點估計介於 −0.074 到 0.226，大多很小，而且**每個信賴區間都包含 0**（N = 10 為 0.226 [−0.022, 0.438]）。我們不能說 SDXL 的錯誤「完全由種子造成」，也不能說它的提示詞間變異剛好為零；在這樣的樣本數下，資料只是無法把它和 0 區分開來。
 
-A stable wrong answer is uncommon: 4.3% of SD1.5 prompts and 12.9% of SDXL prompts have a
-single wrong count as their most frequent value with probability at least 0.5. The two
-failure modes are therefore not a clean "one stable wrong answer" versus "noise"
-dichotomy; they are ends of a continuum that shifts with N.
+穩定的錯誤答案並不常見：SD1.5 有 4.3%、SDXL 有 12.9% 的提示詞，最常出現的計數是同一個錯誤值、且機率至少 0.5。所以兩種失敗模式不是乾淨的「一個穩定的錯誤答案」對「雜訊」二分；它們是一個隨 N 移動的連續體的兩端。
 
-![ICC by requested count](figures/icc_by_n.png)
+![各要求數量的 ICC](figures/icc_by_n.png)
 
-Bars are 95% prompt-cluster bootstrap CIs, resampling prompts within model × N.
+誤差棒是 95% 提示詞群集 bootstrap 信賴區間，在模型 × N 之內重抽提示詞。圖中也畫了 FLUX.1-schnell（第 4.4 節）。
 
-### 4.3 Resampling works, up to a price (RQ3)
+### 4.3 重抽有用，但有代價（RQ3）
 
-91.4% (95% CI 82.5–96.0) of SD1.5 prompts succeed at least once in 16 seeds, and 82.9%
-(72.4–89.9) of SDXL prompts succeed at least once in their 8 seeds. Because the seed
-budgets differ, the directly comparable numbers are the matched k = 8 ones: first-8
-reachability is 82.9% (72.4–89.9) for both models, while SD1.5's average over all
-8-subsets is 78.3% (71.2–84.8). Per requested count:
+SD1.5 有 91.4%（95% CI 82.5–96.0）的提示詞在 16 個種子中至少成功一次，SDXL 有 82.9%（72.4–89.9）的提示詞在 8 個種子中至少成功一次。因為種子預算不同，可以直接比較的是相同 k = 8 的數字：前 8 個種子的可達性兩個模型都是 82.9%（72.4–89.9），而 SD1.5 對所有 8 個子集的平均是 78.3%（71.2–84.8）。各要求數量：
 
-| N | SD1.5 reachable (k = 16) | SD1.5 never reachable (k = 16) | SDXL reachable (k = 8) | SDXL never reachable (k = 8) |
+| N | SD1.5 可達（k = 16） | SD1.5 從未達到（k = 16） | SDXL 可達（k = 8） | SDXL 從未達到（k = 8） |
 |---|---|---|---|---|
 | 2 | 1.00 | 0.00 | 1.00 | 0.00 |
 | 3 | 1.00 | 0.00 | 0.90 | 0.10 |
@@ -475,10 +250,9 @@ reachability is 82.9% (72.4–89.9) for both models, while SD1.5's average over 
 | 8 | 0.80 | 0.20 | 0.80 | 0.20 |
 | 10 | 0.80 | 0.20 | 0.60 | 0.40 |
 
-At the matched budget k = 8, using the first eight seeds of each prompt (all eight for
-SDXL):
+在相同的 k = 8 預算下，取每個提示詞的前 8 個種子（SDXL 就是全部 8 個）：
 
-| N | SD1.5 first-8 reachable | SD1.5 average over all 8-subsets | SDXL first-8 reachable |
+| N | SD1.5 前 8 個可達 | SD1.5 所有 8 個子集平均 | SDXL 前 8 個可達 |
 |---|---|---|---|
 | 2 | 1.00 | 0.995 | 1.00 |
 | 3 | 1.00 | 0.967 | 0.90 |
@@ -488,20 +262,11 @@ SDXL):
 | 8 | 0.60 | 0.529 | 0.80 |
 | 10 | 0.60 | 0.533 | 0.60 |
 
-A prompt with no exact image in its sampled seeds is not proven impossible. For 0
-successes in n seeds, the exact one-sided 95% Clopper-Pearson upper bound on the
-per-prompt per-seed success probability p is 1 − 0.05^(1/n): **17.1%** (17.075%) after
-0/16 and **31.2%** (31.234%) after 0/8. These are confidence bounds on p, not hard upper
-bounds on p, and they are not the fraction of prompts that are reachable; 0/16 is not
-proof that the prompt can never succeed. It is an operational marker: at N = 8 and
-N = 10, 20% of SD1.5 prompts have no exact image in 16 seeds; at N = 6 and N = 10, 40% of
-SDXL prompts have none in 8 seeds.
+抽到的種子中沒有一張正確圖的提示詞，並沒有被證明不可能。對 n 個種子 0 次成功，每個種子成功機率 p 的精確單尾 95% Clopper-Pearson 上界為 1 − 0.05^(1/n)：0/16 之後 **17.1%**（17.075%），0/8 之後 **31.2%**（31.234%）。這些是 p 的信賴上界，不是 p 的硬上限，也不是可達提示詞的比例；0/16 不是「這個提示詞永遠不會成功」的證明。它是一個操作上的標記：在 N = 8 與 N = 10，20% 的 SD1.5 提示詞在 16 個種子中沒有正確圖；在 N = 6 與 N = 10，40% 的 SDXL 提示詞在 8 個種子中沒有正確圖。
 
-Held-out success@k uses only the untouched last eight seeds of each SD1.5 prompt.
-In-sample success@8 (all 16 seeds) is 0.995 at N = 2 and 0.533 at N = 10. The held-out
-numbers (SDXL has no split) are:
+保留驗證 success@k 只用每個 SD1.5 提示詞未碰過的後 8 個種子。樣本內的 success@8（全部 16 個種子）在 N = 2 為 0.995，N = 10 為 0.533。保留驗證的數字（SDXL 沒有切分）：
 
-| N | held-out success@4 [95% CI] | held-out success@8 [95% CI] |
+| N | 保留驗證 success@4 [95% CI] | 保留驗證 success@8 [95% CI] |
 |---|---|---|
 | 2 | 0.967 [0.920, 0.996] | 1.000 [1.000, 1.000] |
 | 3 | 0.909 [0.799, 0.981] | 1.000 [1.000, 1.000] |
@@ -511,456 +276,333 @@ numbers (SDXL has no split) are:
 | 8 | 0.200 [0.050, 0.350] | 0.400 [0.100, 0.700] |
 | 10 | 0.279 [0.100, 0.457] | 0.500 [0.200, 0.800] |
 
-For example, at N = 8 held-out success@8 is 0.400 (0.100–0.700), and at N = 10 it is
-0.500 (0.200–0.800). The held-out and in-sample curves are not the same estimand: the
-former uses only the untouched test half, the latter all seeds; neither extrapolates a
-training-half rate.
+例如，N = 8 的保留驗證 success@8 為 0.400（0.100–0.700），N = 10 為 0.500（0.200–0.800）。保留驗證與樣本內曲線不是同一個估計對象：前者只用未碰過的測試半，後者用全部種子；兩者都沒有從訓練半的成功率外推。
 
-The marginal images-per-success (1 / exact rate, the expected number of generated images
-per exact image at the arm's empirical per-image rate, not a per-prompt expected stopping
-time) is 1.6 at N = 2, 4.1 at N = 5 and 11.4 at N = 10 on SD1.5. At N ≥ 8 a fifth of
-SD1.5 prompts have no observed success in 16 seeds, so part of every resampling budget is
-spent on prompts with no observed success; the 0/n confidence bounds above quantify the
-residual chance but do not make those prompts known successes.
+每次成功的邊際張數（1 / 正確率，在該組經驗的每張成功率下、每得到一張正確圖的期望生成張數，不是每個提示詞的期望停止時間）在 SD1.5 為 N = 2 時 1.6、N = 5 時 4.1、N = 10 時 11.4。N ≥ 8 時有五分之一的 SD1.5 提示詞在 16 個種子中沒有觀察到成功，所以每一份重抽預算都有一部分花在沒有觀察到成功的提示詞上；上面的 0/n 信賴上界量化了剩下的機會，但不會讓這些提示詞變成已知的成功。
 
-![Reachability at sampled and matched seed budgets](figures/reachability.png)
+![抽樣預算與相同預算下的可達性](figures/reachability.png)
 
-Left: sampled seeds per prompt (SD1.5 k = 16, SDXL k = 8). Right: matched budget k = 8
-(first eight seeds for both models, plus SD1.5 average over all 8-subsets). Error bars are
-95% Wilson intervals over prompts (left) and Wilson or prompt-bootstrap intervals
-(right). The footnote gives the per-prompt p upper confidence bound, not a reachability
-fraction.
+左：每個提示詞抽到的種子（SD1.5 k = 16，SDXL 與 FLUX k = 8）。右：相同預算 k = 8（各模型取前 8 個種子，加上 SD1.5 對所有 8 個子集的平均）。誤差棒是對提示詞的 95% Wilson 區間（左），以及 Wilson 或提示詞 bootstrap 區間（右）。註腳給的是每個提示詞 p 的信賴上界，不是可達比例。
 
-![In-sample and held-out success@k](figures/success_at_k.png)
+![樣本內與保留驗證的 success@k](figures/success_at_k.png)
 
-Left: in-sample success@k on all seeds (SD1.5 k = 16, SDXL k = 8). Right: held-out
-success@k for SD1.5 on the untouched last eight seeds (8/8 split); SDXL has eight seeds
-per prompt and no held-out split, so it is not shown on the right.
+左：全部種子上的樣本內 success@k（SD1.5 k = 16，SDXL 與 FLUX k = 8）。右：SD1.5 在未碰過的後 8 個種子上的保留驗證 success@k（8/8 切分）；SDXL 與 FLUX 每個提示詞只有 8 個種子、沒有保留切分，所以右邊沒有畫。
 
----
+### 4.4 第三個模型：FLUX.1-schnell（RQ1–RQ3）
 
-## 5. Results: do prompt changes help? (TA-2, RQ4)
+FLUX 的主實驗組與 SDXL 使用相同的 70 個提示詞與相同的種子（k = 8），計數器與門檻也相同。下面的比較讓三個模型都只取每個提示詞的前 8 個種子（SD1.5 取 16 個中的前 8 個），所以 SD1.5 的數字會和第 4.1–4.3 節（k = 16）略有不同。人工標註的數字來自第 3.4 節的 100 張（FLUX）與第 3.1 節的 400 張（SD1.5、SDXL）。
 
-### 5.1 What the prompts actually change
+**RQ1：數量反應。** FLUX 的完整圖庫 YOLO 斜率為 **0.97（95% CI 0.85–1.09）**，區間包含 1，而且是三個模型中最窄的；人工標註子集上的斜率為 **1.07（0.87–1.28）**，同樣包含 1，人工減偵測器的差 +0.08（−0.04 到 0.23）包含 0（第 3.4 節）。和 SD1.5（人工斜率區間包含 1）、SDXL（人工斜率顯著大於 1、多畫）相比，FLUX 的平均數量最接近一比一。分散也明顯較小：N = 10 時錯誤的標準差為 3.1，SD1.5 為 5.4、SDXL 為 6.6。
 
-Prompt-side remedies were run **only on SD1.5 and only at N = 4 and N = 8**. Each
-intervention is paired against the reference cell (numeral, plain table, no layout) at the
-same category and requested count, with a prompt-level bootstrap. The reference cell has
-k = 16 seeds and intervention cells have k = 8; all probabilities are per generated
-image. Every contrast is measured with **YOLO counts only**: the human audit labels cover
-only the main arm, so RQ4 is not label-audited and we cannot separate a change in the
-generator's true count from a change in the detector's count. The realistic scene for cars
-also contains "other cars in the background", a prompt-level confound that cell inherits.
+| N | FLUX 正確率（YOLO） | SD1.5（YOLO，k = 8） | SDXL（YOLO） | FLUX 正確率（人工） | SD1.5（人工） | SDXL（人工） |
+|---|---|---|---|---|---|---|
+| 2 | **0.76** | 0.60 | 0.74 | **0.87** | 0.71 | 0.75 |
+| 3 | **0.55** | 0.31 | 0.48 | **0.60** | 0.21 | 0.21 |
+| 4 | **0.47** | 0.34 | 0.36 | 0.43 | 0.32 | 0.50 |
+| 5 | **0.39** | 0.26 | 0.20 | **0.29** | 0.21 | 0.21 |
+| 6 | **0.25** | 0.19 | 0.16 | **0.36** | 0.34 | 0.17 |
+| 8 | **0.20** | 0.14 | 0.14 | **0.29** | 0.14 | 0.10 |
+| 10 | **0.24** | 0.10 | 0.12 | **0.14** | 0.00 | 0.14 |
+| 全部 | **0.41** | 0.28 | 0.31 | **0.43** | 0.28 | 0.30 |
 
-All 21 contrasts (7 pooled level contrasts plus 14 per-N contrasts) are exploratory, and
-**no multiplicity correction** is applied. The two "CI excludes 0" columns show which
-intervals exclude zero; the final column applies our post-hoc joint effectiveness
-heuristic (both exact-rate and mean-count CIs exclude zero), chosen after looking at these
-results.
+YOLO 欄是完整主實驗組（每個模型 560 張）；人工欄是稽核子集（FLUX 每個 N 14–15 張，SD 模型每個 N 28–29 張），信賴區間很寬，只適合看整體方向。不論用哪種量測工具，FLUX 的整體正確率都比兩個 SD 模型高約 10–15 個百分點，但 N ≥ 6 時仍只有 14–36%：新一代架構改善了計數，但沒有解決它，這和文獻中「計數仍是最弱能力」的描述一致。
 
-| family | level | N | exact Δ [95% CI] | count Δ [95% CI] | exact CI ≠ 0 | count CI ≠ 0 | jointly effective |
+**RQ2：錯誤來自哪裡。** FLUX 每個 N 之內的 ICC：
+
+| N | 2 | 3 | 4 | 5 | 6 | 8 | 10 |
 |---|---|---|---|---|---|---|---|
-| phrasing | word | pooled | +0.003 [−0.069, +0.072] | −0.07 [−0.66, +0.49] | no | no | no |
-| phrasing | word | 4 | −0.025 [−0.138, +0.081] | +0.38 [−0.39, +1.12] | no | no | no |
-| phrasing | word | 8 | +0.031 [−0.056, +0.113] | −0.51 [−1.35, +0.22] | no | no | no |
-| phrasing | explicit | pooled | −0.003 [−0.062, +0.059] | +1.40 [+0.49, +2.42] | no | yes | no |
-| phrasing | explicit | 4 | −0.013 [−0.062, +0.037] | +1.02 [+0.42, +1.82] | no | yes | no |
-| phrasing | explicit | 8 | +0.006 [−0.100, +0.113] | +1.77 [+0.02, +3.67] | no | yes | no |
-| phrasing | collection | pooled | −0.028 [−0.069, +0.013] | −0.17 [−0.74, +0.35] | no | no | no |
-| phrasing | collection | 4 | −0.013 [−0.069, +0.050] | +0.02 [−0.51, +0.52] | no | no | no |
-| phrasing | collection | 8 | −0.044 [−0.094, +0.000] | −0.35 [−1.34, +0.51] | no | no | no |
-| phrasing | casual | pooled | −0.053 [−0.103, +0.000] | +0.82 [+0.07, +1.60] | no | yes | no |
-| phrasing | casual | 4 | −0.100 [−0.169, −0.025] | +0.68 [−0.05, +1.46] | yes | no | no |
-| phrasing | casual | 8 | −0.006 [−0.062, +0.056] | +0.95 [−0.38, +2.24] | no | no | no |
-| scene | cluttered | pooled | −0.003 [−0.075, +0.078] | −1.37 [−2.47, −0.43] | no | yes | no |
-| scene | cluttered | 4 | +0.013 [−0.106, +0.138] | −0.09 [−0.70, +0.39] | no | no | no |
-| scene | cluttered | 8 | −0.019 [−0.094, +0.075] | −2.64 [−4.52, −1.14] | no | yes | no |
-| scene | realistic | pooled | +0.009 [−0.075, +0.097] | −0.91 [−2.49, +0.41] | no | no | no |
-| scene | realistic | 4 | −0.013 [−0.131, +0.131] | +0.18 [−0.61, +1.05] | no | no | no |
-| scene | realistic | 8 | +0.031 [−0.075, +0.138] | −2.00 [−4.87, +0.44] | no | no | no |
-| layout | row | pooled | −0.053 [−0.113, +0.016] | +0.94 [−0.17, +2.00] | no | no | no |
-| layout | row | 4 | −0.025 [−0.125, +0.087] | +1.89 [+0.39, +3.63] | no | yes | no |
-| layout | row | 8 | −0.081 [−0.150, −0.025] | −0.01 [−1.28, +1.05] | yes | no | no |
+| FLUX ICC [95% CI] | 0.357 [−0.038, 0.537] | 0.646 [0.081, 0.755] | 0.445 [0.129, 0.646] | 0.226 [0.017, 0.378] | 0.269 [0.020, 0.493] | 0.375 [0.174, 0.487] | 0.234 [0.050, 0.387] |
 
-At the primary threshold **no level meets the joint effectiveness rule**. The specific
-contrasts whose CIs exclude zero are: for count, explicit (pooled, N = 4 and N = 8),
-cluttered (pooled and N = 8), casual (pooled only), and row (N = 4 only); for exact rate,
-only casual at N = 4 and row at N = 8, both negative. In particular, the **casual pooled
-exact CI is [−0.103, +0.000] and includes zero**; it does not exclude zero. The casual
-N = 4 exact contrast is −0.100 [−0.169, −0.025], whose mean-count CI [−0.05, +1.46]
-includes zero. The row N = 8 exact contrast is −0.081 [−0.150, −0.025], whose mean-count
-CI [−1.28, +1.05] includes zero. No tested level has a positive exact-rate contrast whose
-CI excludes zero, and none has both intervals excluding zero at 0.25.
+FLUX 在 N ≥ 3 的每個區間都大於 0，點估計（0.23–0.65）也大多高於 SD1.5（0.03–0.33）與 SDXL（−0.07–0.23）。合併所有 N 的 ICC 為 0.74（0.63–0.82），同樣被 N 的趨勢灌水，不作解讀。把錯誤（計數減 N）的變異依序拆成四部分（相同 k = 8，描述性、無信賴區間）：
 
-What the table shows, with those caveats:
+| 模型 | N | 物件 | N × 物件 | 種子（殘差） |
+|---|---|---|---|---|
+| FLUX.1-schnell | 1.1% | 16.8% | 20.1% | 62.0% |
+| SD1.5 | 3.0% | 15.8% | 14.4% | 66.8% |
+| SDXL | 2.9% | 6.9% | 12.4% | 77.8% |
 
-- **Explicit "exactly N" raises the YOLO count, not exact rate.** The pooled count contrast
-  is +1.40 objects [+0.49, +2.42], +1.02 [+0.42, +1.82] at N = 4 and +1.77 [+0.02, +3.67]
-  at N = 8, while exact rate is unchanged (pooled −0.003 [−0.062, +0.059]; N = 8 +0.006
-  [−0.100, +0.113]). The count effect also excludes zero at confidence 0.5 (+0.93
-  [+0.26, +1.68] pooled). It is exploratory and YOLO-only.
-- **A cluttered scene lowers the YOLO count, not exact rate.** The pooled count contrast
-  is −1.37 objects [−2.47, −0.43], and −2.64 [−4.52, −1.14] at N = 8; exact rate is not
-  distinguishable from zero. Because RQ4 has YOLO counts only, we cannot tell whether the
-  generator drew fewer objects, the detector missed/merged more of them, or both; the
-  cluttered prompt also adds other objects around the target. We do not attribute this to
-  the generator.
-- **Casual phrasing is not a robust harm.** At 0.25 its pooled exact contrast is −0.053
-  [−0.103, +0.000] (includes 0), while its pooled count contrast is +0.82 [+0.07, +1.60]
-  (excludes 0); the joint rule is not met. At confidence 0.15 the pooled casual contrast
-  does meet the joint heuristic (exact −0.091 [−0.147, −0.034], count +1.234
-  [+0.419, +2.059]), but at 0.5 neither CI excludes zero (exact −0.025 [−0.075, +0.031],
-  count +0.19 [−0.56, +0.98]). The effect is threshold-dependent, so we state it as
-  not robust rather than adopting it.
-- **The row hint is not neutral in these cells.** At N = 4 it raises the count by +1.89
-  [+0.39, +3.63]; at N = 8 the exact-rate contrast is −0.081 [−0.150, −0.025] (an
-  8.1-point lower exact rate) while the mean-count CI includes zero. The pooled intervals
-  both include zero. A layout instruction moves the YOLO count or exact rate in some cells
-  and does not raise exact rate anywhere in the table; the cells are exploratory.
+所以在 FLUX 上，**種子仍是最大的錯誤來源**，但物件相關的部分（物件加上 N × 物件，約 37%）比 SDXL（約 19%）多。FLUX 的穩定答錯比例也較高：21.4% 的提示詞最常出現的計數是同一個錯誤值（SD1.5 4.3%、SDXL 12.9%）。換句話說，FLUX 的隨機性較低：同一個提示詞換種子，比較常給出相同的答案，不論對錯。
 
-The practical reading is limited to what was tested: in these SD1.5 N = 4 and N = 8
-cells, prompt wording moves the YOLO-measured count distribution, and we do not find a
-prompt-side change that raises exact rate. Prompt-side remedies were not tested at other
-N or on SDXL, and the absence of a label audit means the generator/detector split is
-unknown.
+這個「物件影響變大」要打折扣。第 3.4 節顯示 YOLO 在 FLUX 上的偏差集中在特定物件（car、banana、book），而 ICC 與變異拆解都是用 YOLO 計數算的。偵測器對特定物件的穩定誤判，會在資料中表現成「穩定的物件效應」：例如 YOLO 最常把 car N = 8 數成 0 台、把 banana N = 3 與 book N = 3 數成 1 個（`results/study/flux/flux_stubborn_prompts.csv`），而人工標註顯示 FLUX 的汽車平均畫得剛好、書其實是多畫。另一方面，人工標註也證實有一部分是真的：FLUX 確實少畫香蕉（−1.5 根）、多畫書（+1.6 本）與蘋果。人工標註每個提示詞只有 1–2 張，無法逐一重算 ICC，所以我們只能說：FLUX 的物件效應比 SD 模型大，但其中有多少來自生成器、多少來自偵測器，這份資料分不開。
 
-![Exact-count accuracy by phrasing template](figures/interventions_exact_rate.png)
+**RQ3：重抽。** FLUX 有 92.9%（95% CI 84.3–96.9）的提示詞在 8 個種子中至少成功一次；在相同的 k = 8 下，SD1.5 與 SDXL 都是 82.9%。各 N 的可達性為 1.00、0.80、1.00、0.90、0.90、0.90、1.00（N = 2 到 10），N = 10 時所有提示詞都至少成功一次，而 SD1.5 與 SDXL 都只有 60%。每次成功的邊際張數從 N = 2 的 1.3 張到 N = 8 的 5.0 張、N = 10 的 4.2 張，在 N = 10 時約為 SD1.5（11.4）的三分之一、SDXL（8.0）的一半。在 8 個種子中從未成功的 5 個提示詞（banana N = 3 與 N = 5、book N = 3 與 N = 6、dog N = 8）中，banana N = 3 與 book N = 3 的 YOLO 最常值是 1 個，符合第 3.4 節的偵測器誤判模式，所以真實的可達性可能更高。
 
-![Mean counted objects by phrasing template](figures/interventions_mean_count.png)
-
-![Scene complexity at N = 4 and N = 8](figures/scene_effect.png)
-
-The phrasing figures show the SD1.5 reference and four extra templates, with SDXL's
-reference curve alongside (SDXL remedies were not run). The scene figure shows SD1.5
-remedies only.
-
-### 5.2 Do the interventions beat retrying?
-
-Under the post-hoc 2× exact-rate heuristic, no tested prompt-side alternative is
-recommended. The retry and best-alternative costs are separate:
-
-- At N = 4, retry has exact rate 0.300 and 3.3 images per success; the best alternative
-  (cluttered scene) has 0.3125 and 3.2 images per success. The alternative is slightly
-  cheaper in marginal images per success, but its exact rate is 1.04× retry, below the 2×
-  factor, so the heuristic keeps retry.
-- At N = 8, retry has exact rate 0.09375 and 10.7 images per success; word phrasing and
-  the realistic scene are tied at 0.125 and 8.0 images per success (the decision table
-  reports word). The best alternative is cheaper in marginal images per success, but its
-  exact rate is 1.33× retry, below 2×, so the heuristic keeps retry.
-
-The 2× heuristic therefore keeps retry even though the alternatives have fewer images per
-success in both tested cells: that outcome follows from the non-cost-minimising factor,
-not from retry being cheaper. Only SD1.5 at N = 4 and N = 8 were tested; all other
-model × N cells have no prompt-side remedy data and are marked "not tested" in section 6.
+**FLUX 的小結。** 換成文字理解較好的新一代架構後：平均數量最接近一比一、分散減半、整體正確率提高（YOLO 下每個 N 都較高）；錯誤仍以種子為主，重抽仍然有效而且更便宜；但同一個提示詞的答案比較一致，物件之間的差異變大，其中一部分是偵測器對成串、堆疊物件的誤判。這些結論只涵蓋主實驗組（沒有在 FLUX 上做 RQ4 的介入），並以 4-bit 量化的模型為準。
 
 ---
 
-## 6. A decision rule with numbers
+## 5. 結果：改提示詞有沒有用？（TA-2，RQ4）
 
-Both the joint effectiveness rule in section 5 and the 2× recommendation factor here are
-**post-hoc heuristics** chosen after looking at the results; neither was specified in the
-original proposal, and no multiplicity correction is applied. The rule we can defend with
-these data is deliberately conservative:
+### 5.1 提示詞實際改變了什麼
 
-> Retry the same prompt while its observed per-image success rate makes the spend
-> worthwhile. If a prompt has no exact image in 16 tries, stop retrying it as an
-> operational heuristic: the exact one-sided 95% Clopper-Pearson upper confidence bound
-> on its per-prompt per-seed success probability is 17.1% (31.2% after 0/8). That is an
-> upper confidence bound, not a hard bound and not proof that no seed can succeed, nor a
-> fraction of prompts. Under the post-hoc 2× exact-rate heuristic no prompt-side remedy
-> tested in these data (SD1.5 at N = 4 and N = 8 only) is recommended; the best
-> alternatives are slightly cheaper in marginal images per success, and untested cells
-> were not tested.
+提示詞端的補救**只在 SD1.5、只在 N = 4 與 N = 8** 執行。每個介入都在相同物件與要求數量下，與參照格（數字寫法、素面桌子、無排列）配對，並以提示詞層級 bootstrap 計算。參照格有 k = 16 個種子，介入格 k = 8；所有機率都是每張生成圖的機率。每個對比都**只用 YOLO 計數**量測：人工稽核標註只涵蓋主實驗組，所以 RQ4 沒有經過標註稽核，我們無法分辨生成器真實數量的改變與偵測器計數的改變。汽車的真實場景還包含「背景有其他車」，這個格繼承了提示詞層級的干擾因子。
 
-| model | N | tested? | retry exact | retry images/success | best alternative | best-alt exact | best-alt images/success | recommendation under 2× heuristic |
+21 個對比（7 個合併層級對比加上 14 個各 N 對比）全部是探索性的，**沒有做多重比較校正**。兩個「CI 不含 0」欄位顯示哪些區間不含 0；最後一欄套用我們看過結果後訂的聯合有效經驗法則（正確率與平均數量的信賴區間都不含 0）。
+
+| 類別 | 層級 | N | 正確率 Δ [95% CI] | 數量 Δ [95% CI] | 正確率 CI ≠ 0 | 數量 CI ≠ 0 | 聯合有效 |
+|---|---|---|---|---|---|---|---|
+| 措辭 | word | 合併 | +0.003 [−0.069, +0.072] | −0.07 [−0.66, +0.49] | 否 | 否 | 否 |
+| 措辭 | word | 4 | −0.025 [−0.138, +0.081] | +0.38 [−0.39, +1.12] | 否 | 否 | 否 |
+| 措辭 | word | 8 | +0.031 [−0.056, +0.113] | −0.51 [−1.35, +0.22] | 否 | 否 | 否 |
+| 措辭 | explicit | 合併 | −0.003 [−0.062, +0.059] | +1.40 [+0.49, +2.42] | 否 | 是 | 否 |
+| 措辭 | explicit | 4 | −0.013 [−0.062, +0.037] | +1.02 [+0.42, +1.82] | 否 | 是 | 否 |
+| 措辭 | explicit | 8 | +0.006 [−0.100, +0.113] | +1.77 [+0.02, +3.67] | 否 | 是 | 否 |
+| 措辭 | collection | 合併 | −0.028 [−0.069, +0.013] | −0.17 [−0.74, +0.35] | 否 | 否 | 否 |
+| 措辭 | collection | 4 | −0.013 [−0.069, +0.050] | +0.02 [−0.51, +0.52] | 否 | 否 | 否 |
+| 措辭 | collection | 8 | −0.044 [−0.094, +0.000] | −0.35 [−1.34, +0.51] | 否 | 否 | 否 |
+| 措辭 | casual | 合併 | −0.053 [−0.103, +0.000] | +0.82 [+0.07, +1.60] | 否 | 是 | 否 |
+| 措辭 | casual | 4 | −0.100 [−0.169, −0.025] | +0.68 [−0.05, +1.46] | 是 | 否 | 否 |
+| 措辭 | casual | 8 | −0.006 [−0.062, +0.056] | +0.95 [−0.38, +2.24] | 否 | 否 | 否 |
+| 場景 | cluttered | 合併 | −0.003 [−0.075, +0.078] | −1.37 [−2.47, −0.43] | 否 | 是 | 否 |
+| 場景 | cluttered | 4 | +0.013 [−0.106, +0.138] | −0.09 [−0.70, +0.39] | 否 | 否 | 否 |
+| 場景 | cluttered | 8 | −0.019 [−0.094, +0.075] | −2.64 [−4.52, −1.14] | 否 | 是 | 否 |
+| 場景 | realistic | 合併 | +0.009 [−0.075, +0.097] | −0.91 [−2.49, +0.41] | 否 | 否 | 否 |
+| 場景 | realistic | 4 | −0.013 [−0.131, +0.131] | +0.18 [−0.61, +1.05] | 否 | 否 | 否 |
+| 場景 | realistic | 8 | +0.031 [−0.075, +0.138] | −2.00 [−4.87, +0.44] | 否 | 否 | 否 |
+| 排列 | row | 合併 | −0.053 [−0.113, +0.016] | +0.94 [−0.17, +2.00] | 否 | 否 | 否 |
+| 排列 | row | 4 | −0.025 [−0.125, +0.087] | +1.89 [+0.39, +3.63] | 否 | 是 | 否 |
+| 排列 | row | 8 | −0.081 [−0.150, −0.025] | −0.01 [−1.28, +1.05] | 是 | 否 | 否 |
+
+在主要門檻下，**沒有任何層級符合聯合有效規則**。信賴區間不含 0 的對比是：數量方面，explicit（合併、N = 4 與 N = 8）、cluttered（合併與 N = 8）、casual（只有合併）與 row（只有 N = 4）；正確率方面，只有 casual 的 N = 4 與 row 的 N = 8，兩者都是負的。特別是，**casual 合併的正確率區間是 [−0.103, +0.000]，包含 0**，並沒有排除 0。casual N = 4 的正確率對比為 −0.100 [−0.169, −0.025]，它的平均數量區間 [−0.05, +1.46] 包含 0。row N = 8 的正確率對比為 −0.081 [−0.150, −0.025]，它的平均數量區間 [−1.28, +1.05] 包含 0。沒有任何測試過的層級有區間不含 0 的正向正確率對比，在 0.25 下也沒有任何層級兩個區間都不含 0。
+
+在上述但書下，這張表顯示：
+
+- **明確寫出「exactly N」會提高 YOLO 計數，但不會提高正確率。** 合併的數量對比為 +1.40 個 [+0.49, +2.42]，N = 4 為 +1.02 [+0.42, +1.82]，N = 8 為 +1.77 [+0.02, +3.67]，而正確率沒有改變（合併 −0.003 [−0.062, +0.059]；N = 8 +0.006 [−0.100, +0.113]）。這個數量效果在信心門檻 0.5 下也不含 0（合併 +0.93 [+0.26, +1.68]）。它是探索性的，而且只有 YOLO。
+- **雜亂的場景會降低 YOLO 計數，但不影響正確率。** 合併的數量對比為 −1.37 個 [−2.47, −0.43]，N = 8 為 −2.64 [−4.52, −1.14]；正確率無法與 0 區分。因為 RQ4 只有 YOLO 計數，我們無法分辨是生成器畫得比較少、偵測器漏掉或合併了更多，還是兩者都有；雜亂場景的提示詞也在目標物件周圍加了其他東西。我們不把它歸因於生成器。
+- **口語措辭的傷害不穩健。** 在 0.25 下，它的合併正確率對比為 −0.053 [−0.103, +0.000]（包含 0），合併數量對比為 +0.82 [+0.07, +1.60]（不含 0）；不符合聯合規則。在信心門檻 0.15 下，合併的 casual 對比確實符合聯合經驗法則（正確率 −0.091 [−0.147, −0.034]，數量 +1.234 [+0.419, +2.059]），但在 0.5 下兩個區間都包含 0（正確率 −0.025 [−0.075, +0.031]，數量 +0.19 [−0.56, +0.98]）。這個效果取決於門檻，所以我們說它不穩健，而不採用它。
+- **「排成一列」在這些格中不是中性的。** 在 N = 4 它讓數量增加 +1.89 [+0.39, +3.63]；在 N = 8 正確率對比為 −0.081 [−0.150, −0.025]（正確率低 8.1 個百分點），而平均數量的區間包含 0。合併的兩個區間都包含 0。排列指示在某些格會改變 YOLO 計數或正確率，但在表中任何地方都沒有提高正確率；這些格都是探索性的。
+
+實際的解讀限於測試過的範圍：在這些 SD1.5 的 N = 4 與 N = 8 格中，提示詞的寫法會改變 YOLO 量到的計數分布，但我們沒有找到能提高正確率的提示詞端改變。提示詞端的補救沒有在其他 N、SDXL 或 FLUX 上測試，而且沒有標註稽核，生成器與偵測器各自的影響無法分開。
+
+![各措辭句型的正確率](figures/interventions_exact_rate.png)
+
+![各措辭句型的平均計數](figures/interventions_mean_count.png)
+
+![N = 4 與 N = 8 的場景複雜度](figures/scene_effect.png)
+
+措辭的圖顯示 SD1.5 的參照與四種額外句型，旁邊並列 FLUX 與 SDXL 的參照曲線（這兩個模型沒有跑補救）。場景的圖只顯示 SD1.5 的補救。
+
+### 5.2 介入能贏過重試嗎？
+
+在事後訂的 2 倍正確率經驗法則下，沒有任何測試過的提示詞端替代方案被推薦。重試與最佳替代方案的成本分開列出：
+
+- 在 N = 4，重試的正確率 0.300，每次成功 3.3 張；最佳替代方案（雜亂場景）0.3125，每次成功 3.2 張。替代方案在每次成功的邊際張數上略便宜，但它的正確率只有重試的 1.04 倍，低於 2 倍，所以經驗法則保留重試。
+- 在 N = 8，重試的正確率 0.09375，每次成功 10.7 張；word 措辭與真實場景並列 0.125，每次成功 8.0 張（決策表列出 word）。最佳替代方案在每次成功的邊際張數上比較便宜，但它的正確率是重試的 1.33 倍，低於 2 倍，所以經驗法則保留重試。
+
+所以即使在兩個測試過的格中替代方案的每次成功張數都比較少，2 倍經驗法則仍然保留重試：這個結果來自不以成本最小化為目標的倍數門檻，而不是重試比較便宜。只有 SD1.5 的 N = 4 與 N = 8 被測試過；其他所有模型 × N 的格都沒有提示詞端補救的資料，在第 6 節標為「未測試」。
+
+---
+
+## 6. 有數字的決策規則
+
+第 5 節的聯合有效規則與這裡的 2 倍推薦門檻都是看過結果後訂的**事後經驗法則**；原始提案都沒有指定，也沒有做多重比較校正。這份資料能支持的規則刻意保守：
+
+> 只要同一個提示詞觀察到的每張成功率讓花費值得，就重試它。如果一個提示詞試了 16 次都沒有正確圖，作為操作上的經驗法則就停止重試：它每個種子成功機率的精確單尾 95% Clopper-Pearson 信賴上界是 17.1%（0/8 之後是 31.2%）。這是信賴上界，不是硬上限，不是「沒有任何種子能成功」的證明，也不是提示詞的比例。在事後的 2 倍正確率經驗法則下，這份資料中測試過的提示詞端補救（僅 SD1.5 的 N = 4 與 N = 8）都不被推薦；最佳替代方案在每次成功的邊際張數上略便宜，而未測試的格就是沒有測試。
+
+| 模型 | N | 測試過？ | 重試正確率 | 重試每次成功張數 | 最佳替代方案 | 替代方案正確率 | 替代方案每次成功張數 | 2 倍經驗法則下的建議 |
 |---|---|---|---|---|---|---|---|---|
-| sd15 | 2 | no | 0.61 | 1.6 | not tested | – | – | not tested; retry is the reference |
-| sd15 | 3 | no | 0.38 | 2.6 | not tested | – | – | not tested; retry is the reference |
-| sd15 | 4 | yes | 0.30 | 3.3 | change scene (cluttered) | 0.31 | 3.2 | keep retry (1.04×, below 2×; alternative cheaper 3.2 vs 3.3) |
-| sd15 | 5 | no | 0.24 | 4.1 | not tested | – | – | not tested; retry is the reference |
-| sd15 | 6 | no | 0.16 | 6.2 | not tested | – | – | not tested; retry is the reference |
-| sd15 | 8 | yes | 0.09 | 10.7 | rephrase (word) | 0.12 | 8.0 | keep retry (1.33×, below 2×; alternative cheaper 8.0 vs 10.7) |
-| sd15 | 10 | no | 0.09 | 11.4 | not tested | – | – | not tested; retry is the reference |
-| sdxl | 2 | no | 0.74 | 1.4 | not tested | – | – | not tested; retry is the reference |
-| sdxl | 3 | no | 0.47 | 2.1 | not tested | – | – | not tested; retry is the reference |
-| sdxl | 4 | no | 0.36 | 2.8 | not tested | – | – | not tested; retry is the reference |
-| sdxl | 5 | no | 0.20 | 5.0 | not tested | – | – | not tested; retry is the reference |
-| sdxl | 6 | no | 0.16 | 6.2 | not tested | – | – | not tested; retry is the reference |
-| sdxl | 8 | no | 0.14 | 7.3 | not tested | – | – | not tested; retry is the reference |
-| sdxl | 10 | no | 0.12 | 8.0 | not tested | – | – | not tested; retry is the reference |
+| sd15 | 2 | 否 | 0.61 | 1.6 | 未測試 | – | – | 未測試；重試是參照 |
+| sd15 | 3 | 否 | 0.38 | 2.6 | 未測試 | – | – | 未測試；重試是參照 |
+| sd15 | 4 | 是 | 0.30 | 3.3 | 換場景（cluttered） | 0.31 | 3.2 | 保留重試（1.04 倍，低於 2 倍；替代方案較便宜 3.2 對 3.3） |
+| sd15 | 5 | 否 | 0.24 | 4.1 | 未測試 | – | – | 未測試；重試是參照 |
+| sd15 | 6 | 否 | 0.16 | 6.2 | 未測試 | – | – | 未測試；重試是參照 |
+| sd15 | 8 | 是 | 0.09 | 10.7 | 改措辭（word） | 0.12 | 8.0 | 保留重試（1.33 倍，低於 2 倍；替代方案較便宜 8.0 對 10.7） |
+| sd15 | 10 | 否 | 0.09 | 11.4 | 未測試 | – | – | 未測試；重試是參照 |
+| sdxl | 2 | 否 | 0.74 | 1.4 | 未測試 | – | – | 未測試；重試是參照 |
+| sdxl | 3 | 否 | 0.47 | 2.1 | 未測試 | – | – | 未測試；重試是參照 |
+| sdxl | 4 | 否 | 0.36 | 2.8 | 未測試 | – | – | 未測試；重試是參照 |
+| sdxl | 5 | 否 | 0.20 | 5.0 | 未測試 | – | – | 未測試；重試是參照 |
+| sdxl | 6 | 否 | 0.16 | 6.2 | 未測試 | – | – | 未測試；重試是參照 |
+| sdxl | 8 | 否 | 0.14 | 7.3 | 未測試 | – | – | 未測試；重試是參照 |
+| sdxl | 10 | 否 | 0.12 | 8.0 | 未測試 | – | – | 未測試；重試是參照 |
+| flux | 2 | 否 | 0.76 | 1.3 | 未測試 | – | – | 未測試；重試是參照 |
+| flux | 3 | 否 | 0.55 | 1.8 | 未測試 | – | – | 未測試；重試是參照 |
+| flux | 4 | 否 | 0.47 | 2.1 | 未測試 | – | – | 未測試；重試是參照 |
+| flux | 5 | 否 | 0.39 | 2.6 | 未測試 | – | – | 未測試；重試是參照 |
+| flux | 6 | 否 | 0.25 | 4.0 | 未測試 | – | – | 未測試；重試是參照 |
+| flux | 8 | 否 | 0.20 | 5.0 | 未測試 | – | – | 未測試；重試是參照 |
+| flux | 10 | 否 | 0.24 | 4.2 | 未測試 | – | – | 未測試；重試是參照 |
 
-Prompt-side remedies (rephrase, change scene, layout) were run only on SD1.5 at N = 4
-and N = 8. Every other row is marked `tested? = no`: retry is the reference there and no
-alternative comparison is claimed. "Images/success" is 1 / exact rate, a **marginal**
-images-per-success figure (not a per-prompt expected number of draws); lower is cheaper.
-Two numbers make the rule operational. First, the marginal images per success for retrying
-on SD1.5 is 1.6 at N = 2, 3.3 at N = 4, 6.2 at N = 6, 10.7 at N = 8 and 11.4 at N = 10;
-on SDXL it runs from 1.4 at N = 2 to 8.0 at N = 10. Second, the fraction of prompts with
-no observed success in their sampled seeds: 20% of SD1.5 prompts at N = 8 and N = 10
-(k = 16), and 40% of SDXL prompts at N = 6 and N = 10 (k = 8). The per-prompt p upper
-confidence bounds are 17.1% and 31.2% respectively (section 2.4); they quantify residual
-uncertainty but do not turn a 0/n prompt into a known zero. The rule is an operational
-heuristic, not a proof of impossibility and not a causal claim about untested cells.
+提示詞端補救（改措辭、換場景、排列）只在 SD1.5 的 N = 4 與 N = 8 執行。其他每一列都標為「測試過？= 否」：那裡重試是參照，沒有宣稱任何替代方案的比較。「每次成功張數」是 1 / 正確率，是**邊際**的每次成功張數（不是每個提示詞的期望抽取次數）；越低越便宜。兩個數字讓規則可以操作。第一，SD1.5 重試的每次成功邊際張數在 N = 2 為 1.6、N = 4 為 3.3、N = 6 為 6.2、N = 8 為 10.7、N = 10 為 11.4；SDXL 從 N = 2 的 1.4 到 N = 10 的 8.0；FLUX 從 N = 2 的 1.3 到 N = 8 的 5.0（N = 10 為 4.2）。第二，在抽到的種子中沒有觀察到成功的提示詞比例：SD1.5 在 N = 8 與 N = 10 為 20%（k = 16），SDXL 在 N = 6 與 N = 10 為 40%（k = 8），FLUX 最高為 N = 3 的 20%（k = 8）。每個提示詞 p 的信賴上界分別是 17.1% 與 31.2%（第 2.4 節）；它們量化了剩下的不確定性，但不會讓 0/n 的提示詞變成已知的零。這條規則是操作上的經驗法則，不是不可能的證明，也不是對未測試格的因果宣稱。
 
-![Cost of each remedy](figures/cost_of_remedies.png)
+![各補救的成本](figures/cost_of_remedies.png)
 
-Images per success (1 / success probability) for the SD1.5 arms at N = 4 and N = 8; the
-SDXL panel shows the retry reference only because prompt-side remedies were not tested on
-SDXL. Lower is cheaper.
+SD1.5 各組在 N = 4 與 N = 8 的每次成功張數（1 / 成功機率）；SDXL 與 FLUX 的面板只顯示重試參照，因為這兩個模型沒有測試提示詞端補救。越低越便宜。
 
 ---
 
-## 7. What we do not claim
+## 7. 我們沒有宣稱什麼
 
-**Not a bigger benchmark.** 2,800 images, ten COCO classes, two open models, one GPU. The
-numbers are not comparable to published counting tables: different sampler, step count and
-prompt distribution. Every claim here is a within-run contrast.
+**不是更大的基準測試。** 3,360 張圖、十個 COCO 類別、三個開源模型、一張筆電 GPU 加上 Kaggle 的免費 T4。這些數字不能和已發表的計數表格比較：取樣器、步數與提示詞分布都不同。這裡的每個宣稱都是同一次實驗內的對比。
 
-**SDXL is a cross-model check, not a replication.** It covers the main arm at k = 8
-(560 images); the intervention effects in section 5 are SD1.5 results only. With eight
-seeds, a 0/8 prompt has a 31.2% upper confidence bound on its per-prompt per-seed success
-probability, against 17.1% for 0/16; those are different budgets and the per-N matched
-comparison is in section 4.3.
+**SDXL 是跨模型檢查，不是重做。** 它涵蓋主實驗組 k = 8（560 張）；第 5 節的介入效果只是 SD1.5 的結果。只有八個種子時，0/8 的提示詞每個種子成功機率的信賴上界是 31.2%，而 0/16 是 17.1%；這是不同的預算，各 N 的相同預算比較在第 4.3 節。
 
-**The audit has one human annotator.** The 400 labels are human counts from a single
-annotator blind to N. There is no second human annotator, no inter-human kappa and no
-adjudication, so the proposal's two-annotator / κ ≥ 0.6 / adjudication criterion is only
-partly met; the earlier AI labels are a comparison, not a second rater. The 400 labels
-come from the main arm only (numeral/plain/no layout), 200 per model, 28–29 per N per
-model (56–58 pooled). They audit the detector's bias and response curve on those images;
-they **cannot validate RQ4, ICC, reachability or success@k**, and the intervention results
-are YOLO-only, so a change in YOLO's count cannot be separated from a change in the
-generator's count. The response-curve bias is also threshold-dependent: the label-detector
-slope difference excludes 0 at 0.25 and 0.5 but includes 0 at 0.15.
+**FLUX.1-schnell 是期末報告後加做的延伸，有自己的限制。** 它只涵蓋主實驗組 k = 8（560 張），沒有 RQ4 的介入；它以 4-bit NF4 量化在 Kaggle 的 T4 上執行，結果不一定等於原始精度的 checkpoint；它發布於 2024 年，不代表最先進的商用模型（例如助教建議的 Gemini）。它的 100 張人工標註每個 N 只有 14–15 張、只有一位標註者，各 N 與各物件的數字只能看方向。YOLO 在 FLUX 上的偏差集中在特定物件，所以 FLUX 的 ICC、穩定答錯比例與物件效應（全部以 YOLO 計算）有一部分是偵測器造成的，無法用這份資料拆開。
 
-**Counting is itself hard at high N.** At N = 8 and N = 10 the images routinely contain
-more than ten instances, some occluded, cut or rendered as a blurred, merged mass. A
-human count is uncertain there too, and YOLO makes larger errors, which is visible in the width of the confidence intervals and in the collapse of
-Cohen's κ at those strata. The high-N conclusions are therefore about the direction of the
-bias, not about a precise object count.
+**稽核只有一位人工標註者。** 400 張標註是一位不知道 N 的標註者的人工計數。沒有第二位人工標註者、沒有標註者間 kappa、沒有裁定，所以提案的「兩位標註者／κ ≥ 0.6／裁定」標準只有部分達成；先前的 AI 標註是對照，不是第二位評分者。400 張標註只來自主實驗組（數字寫法／素面／無排列），每個模型 200 張，每個模型每個 N 28–29 張（合併 56–58 張）。它們稽核偵測器在這些圖片上的偏差與反應曲線；它們**無法驗證 RQ4、ICC、可達性或 success@k**，而介入結果只有 YOLO，所以 YOLO 計數的改變無法和生成器數量的改變分開。反應曲線的偏差也取決於門檻：人工減偵測器的斜率差在 0.25 與 0.5 下不含 0，但在 0.15 下包含 0。
 
-**0/16 is a bound, not a proof.** A never-reachable prompt is one that failed sixteen
-times; the exact one-sided 95% Clopper-Pearson upper confidence bound on its per-prompt
-per-seed success probability is 17.1% (31.2% for 0/8). It is not a hard upper bound, not
-the fraction of prompts reachable, and not proof of impossibility.
+**高 N 時計數本身就很難。** 在 N = 8 與 N = 10，圖片經常包含超過十個個體，有些被遮擋、被切到，或被畫成模糊、融合的一團。人工計數在那裡也不確定，而 YOLO 的錯誤更大，這可以從信賴區間的寬度與這些層級 Cohen's κ 的崩落看出來。所以高 N 的結論談的是偏差的方向，不是精確的物件數量。
 
-**No training, no white-box access, no new generator.** The contribution is the
-decomposition, the audit of the automatic counter and the cost-based decision heuristic.
+**0/16 是一個上界，不是證明。** 從未達到的提示詞是失敗了十六次的提示詞；它每個種子成功機率的精確單尾 95% Clopper-Pearson 信賴上界是 17.1%（0/8 為 31.2%）。它不是硬上限，不是可達提示詞的比例，也不是不可能的證明。
 
-### 7.1 Proposal completion and deviations
+**沒有訓練、沒有白箱存取、沒有新的生成器。** 貢獻在於拆解、對自動計數器的稽核，以及以成本為基礎的決策經驗法則。
 
-The proposal's success criteria and planned analyses were met only in part:
+### 7.1 提案完成度與偏差
 
-1. **Labels.** The proposal promised ≥400 human-labelled images, two annotators,
-   inter-human Cohen's κ ≥ 0.6, documented adjudication and error-type labels; it also
-   promised that all headline results would be reported under both the detector and the
-   labels. What was done: 400 human labels from a single annotator blind to N, main arm
-   only, with an earlier AI label set kept for comparison; there is no second human
-   annotator, no inter-human kappa and no adjudication, so the criterion is **partly
-   met**. There is **no error anatomy** (no
-   omission/merge/occlusion/substitution breakdown), **no all-headline label replication**
-   (RQ1–RQ3 are YOLO-based with a main-arm audit sensitivity; RQ4 is YOLO-only because
-   labels cover only the main arm), and the labels cannot validate RQ4, ICC, reachability
-   or success@k.
-2. **Response curve.** The proposal planned a negative-binomial mixed model with a prompt
-   random intercept; we fit OLS on prompt means for the full-bank curve and OLS on per-N
-   means for the audit-subset curve, with prompt-cluster bootstrap CIs, not a mixed model.
-3. **Reachability and success@k.** The proposal planned an 8/8 held-out split and curves
-   split by reachable versus unreachable prompts. The held-out 8/8 split is done for
-   SD1.5 only; SDXL has eight seeds and no split. **No reachable-vs-unreachable success@k
-   split** is reported.
-4. **RQ4.** The proposal asked for intercept and slope treatment contrasts. We report
-   paired exact-rate and mean-count contrasts against the reference cell, pooled and at
-   N = 4 and N = 8 (21 exploratory contrasts, no multiplicity correction), not formal
-   intercept/slope treatment models. Only SD1.5 at N = 4 and N = 8 was tested, with YOLO
-   counts only; the car realistic prompt's "other cars in the background" is a confound.
-5. **Decision rule.** The 2× recommendation factor and the joint effectiveness rule are
-   post-hoc heuristics chosen after looking at the results, not specified in the proposal;
-   untested cells are marked not tested rather than assigned a retry recommendation.
-6. **H1.** The proposal's H1 was a sublinear/saturating response (slope well below 1),
-   not slope = 0. At the primary threshold the SD1.5 slopes are compatible with 1 under
-   both the full-bank YOLO and the reference labels; SDXL's slopes are above 1. H1 is not
-   supported at these counts, with the threshold caveat in Appendix A.
+提案的成功標準與計畫的分析只部分達成：
+
+1. **標註。** 提案承諾 ≥400 張人工標註、兩位標註者、標註者間 Cohen's κ ≥ 0.6、有記錄的裁定與錯誤類型標註；也承諾所有主要結果都會同時用偵測器與標註回報。實際做的是：400 張由一位不知道 N 的標註者完成的人工標註，只有主實驗組，另外保留一份先前的 AI 標註作對照；沒有第二位人工標註者、沒有標註者間 kappa、沒有裁定，所以標準**部分達成**。**沒有錯誤解剖**（沒有遺漏／合併／遮擋／替換的分類），**沒有用標註重做所有主要結果**（RQ1–RQ3 以 YOLO 為主，加上主實驗組的稽核敏感度；RQ4 只有 YOLO，因為標註只涵蓋主實驗組），而標註無法驗證 RQ4、ICC、可達性或 success@k。
+2. **反應曲線。** 提案計畫用含提示詞隨機截距的負二項混合模型；我們對完整圖庫曲線用提示詞平均值的 OLS，對稽核子集曲線用各 N 平均值的 OLS，附提示詞群集 bootstrap 信賴區間，沒有用混合模型。
+3. **可達性與 success@k。** 提案計畫 8/8 保留切分，以及依可達與不可達提示詞分開的曲線。8/8 保留切分只對 SD1.5 做；SDXL 與 FLUX 只有八個種子，沒有切分。**沒有回報依可達／不可達分開的 success@k**。
+4. **RQ4。** 提案要求截距與斜率的處理對比。我們回報對參照格的配對正確率與平均數量對比，合併以及 N = 4 與 N = 8（21 個探索性對比，沒有多重比較校正），不是正式的截距／斜率處理模型。只有 SD1.5 的 N = 4 與 N = 8 被測試，而且只有 YOLO 計數；汽車真實場景的「背景有其他車」是干擾因子。
+5. **決策規則。** 2 倍推薦門檻與聯合有效規則是看過結果後訂的事後經驗法則，提案沒有指定；未測試的格標為未測試，而不是給它重試的建議。
+6. **H1。** 提案的 H1 是次線性／飽和的反應（斜率遠小於 1），不是斜率 = 0。在主要門檻下，SD1.5 的斜率在完整圖庫 YOLO 與參照標註下都與 1 相容；SDXL 的斜率大於 1。在這些數量上 H1 不被支持，附錄 A 有門檻的但書。
+7. **FLUX.1-schnell（提案之外）。** 第三個模型不在原始提案中，是期末報告後依助教建議加做的。它與 SDXL 一樣只涵蓋主實驗組，以 4-bit NF4 量化執行，並另外有 100 張人工標註與獨立的稽核（`results/study/audit_flux/`），沒有併入 400 張的稽核。
 
 ---
 
-## 8. Discussion
+## 8. 討論
 
-The result that surprised us is RQ1. The proposal predicted a strongly sublinear,
-saturating response (H1), not a slope of zero. We do not see that on SD1.5 at the primary
-threshold: the full-bank YOLO slope is 0.89 (0.70–1.10), and the human-label slope
-on the audited subset is 1.24 (0.89–1.73) against the detector's 0.93 (0.67–1.20); both
-SD1.5 intervals include 1. SDXL's slopes are above 1. The failure that hurts accuracy is
-dispersion: at N = 10 under YOLO on SD1.5 only 9% of images are exact while the mean is
-8.71. The human labels put the mean above the request (11.66), which changes the
-interpretation of the mean, not the fact of wide dispersion. The practical question is
-therefore not only "can the model count" but "how many samples do I need to get one exact
-image", which success@k and image-per-success answer.
+讓我們意外的結果是 RQ1。提案預測強烈次線性、飽和的反應（H1），不是斜率為零。我們在 SD1.5 的主要門檻下沒有看到這種情況：完整圖庫的 YOLO 斜率是 0.89（0.70–1.10），稽核子集上的人工標註斜率是 1.24（0.89–1.73），偵測器是 0.93（0.67–1.20）；SD1.5 的兩個區間都包含 1。SDXL 的斜率大於 1。傷害正確率的失敗是分散：在 SD1.5 的 YOLO 下，N = 10 時只有 9% 的圖片正確，而平均是 8.71。人工標註把平均放在要求之上（11.66），這改變的是對平均的解讀，不是分散很大這件事。所以實際的問題不只是「模型會不會數數」，而是「我需要抽幾張才能得到一張正確的圖」，這由 success@k 與每次成功張數回答。
 
-The second surprise is the instrument dependence the TA asked us to check. On the 400
-audited images, YOLO's bias grows from −0.11 objects at N = 2 to −2.74 at N = 10, and the
-human labels give higher N = 10 means than the detector (11.66 against 8.76 on
-SD1.5; 14.69 against 12.10 on SDXL). The accuracy trend survives the change of instrument
-(judge and human N-slopes −0.0605 and −0.0615, difference +0.0009 with CI −0.0129 to
-0.0163), but the *slope of the response curve* is instrument-sensitive: the detector
-understates it, with a label-minus-detector difference of +0.31 on SD1.5 and +0.28 on
-SDXL at the primary threshold. On SD1.5 the reference slope CI includes 1, so we do not
-claim overshoot; the reference labels do not show the apparent saturation at eight that
-YOLO alone suggests. This is the risk TA-1 described, and it changes the reading of the
-response curve. The audit rests on one human annotator, with no second annotator and no
-inter-human kappa; an earlier AI label set gives nearly the same means. It bounds the
-detector on the main arm, nothing more.
+第二個意外是助教要我們檢查的量測工具依賴。在 400 張稽核圖上，YOLO 的偏差從 N = 2 的 −0.11 個增加到 N = 10 的 −2.74 個，人工標註在 N = 10 的平均也比偵測器高（SD1.5 11.66 對 8.76；SDXL 14.69 對 12.10）。正確率趨勢在換量測工具後仍成立（偵測器與人工的 N 斜率 −0.0605 與 −0.0615，差 +0.0009，CI −0.0129 到 0.0163），但*反應曲線的斜率*對量測工具敏感：偵測器低估了它，主要門檻下人工減偵測器的差 SD1.5 為 +0.31、SDXL 為 +0.28。SD1.5 的參照斜率區間包含 1，所以我們不宣稱多畫；參照標註沒有出現只看 YOLO 時以為的「八個左右飽和」。這正是 TA-1 描述的風險，而它改變了反應曲線的解讀。稽核建立在一位人工標註者上，沒有第二位標註者、沒有標註者間 kappa；先前的 AI 標註給出幾乎相同的平均值。它界定了偵測器在主實驗組上的誤差，僅此而已。
 
-Third, the failure classes are real but not evenly distributed. On SD1.5 the within-count
-ICC is small at N = 3–5 and rises to 0.33 and 0.32 at N = 6 and N = 8; on SDXL all per-N
-CIs include zero, so we cannot claim the same pattern there. At the sampled budgets 20%
-of SD1.5 prompts at N = 8 and N = 10 (16 seeds) and 40% of SDXL prompts at N = 6 and
-N = 10 (8 seeds) have no exact image; these prompts are candidates for restructuring
-rather than unlimited retrying, but no prompt-side remedy tested here reliably raises
-exact rate. The decision rule in section 6 puts the marginal price on both, with the
-17.1%/31.2% confidence bounds making clear what is and is not known about never-reached
-prompts, and with the 2× rule explicitly labelled a post-hoc heuristic.
+第三，失敗類型是真的，但分布不均。在 SD1.5，固定 N 的 ICC 在 N = 3–5 很小，在 N = 6 與 N = 8 升到 0.33 與 0.32；在 SDXL，各 N 的區間都包含 0，所以不能宣稱同樣的模式。在抽樣預算下，SD1.5 在 N = 8 與 N = 10 有 20% 的提示詞（16 個種子）、SDXL 在 N = 6 與 N = 10 有 40% 的提示詞（8 個種子）沒有正確圖；這些提示詞比較適合改寫，而不是無限重試，但這裡測試過的提示詞端補救都沒有可靠地提高正確率。第 6 節的決策規則替兩者都標上邊際價格，用 17.1%／31.2% 的信賴上界清楚說明對從未達到的提示詞知道什麼、不知道什麼，並明確標示 2 倍規則是事後經驗法則。
+
+第四，FLUX.1-schnell 的延伸實驗顯示這些結論在新一代架構上大致成立，但有程度上的差別。FLUX 加上 T5 文字編碼器後，平均數量最接近一比一（YOLO 0.97、人工 1.07，兩者區間都包含 1），分散約減半，整體正確率較高（YOLO 下每個 N 都較高，人工標註子集整體 0.43 對 0.28／0.30）；但 N ≥ 6 時正確率仍只有 14–36%，計數並沒有被解決。錯誤仍以種子為主（約 62%），重抽仍然有效而且更便宜（N = 10 時 8 次內至少對一次的比例為 100%，每次成功約 4 張），所以「先重試」的建議在 FLUX 上更站得住。不同的是 FLUX 比較「固執」：同一個提示詞的答案比較一致，ICC 較高、穩定答錯較多。人工標註提醒我們，這種固執有一部分是偵測器對成串的香蕉、疊在一起的書與擠在一起的車的穩定誤判；換了生成器，量測工具的誤差模式也跟著變，這再次說明自動計數器需要針對每個模型重新稽核。
 
 ---
 
-## 9. Relation to the Investigation Track
+## 9. 與 Investigation Track 的關係
 
-The track asks for a documented limitation, an analysis of when and why it fails, and a
-practical guideline. This project isolates a known severe failure, then measures the thing
-accuracy benchmarks are not designed to measure: whether a wrong count belongs to the
-prompt or to the seed. The output is a decomposition, a reachability test, an audit of the
-automatic counter against human labels, and a cost-based heuristic for when to
-retry and when to restructure. The limitations — a single human annotator with no inter-human kappa
-and no error anatomy, YOLO-only interventions at two SD1.5 cells, no mixed model, no
-label replication of RQ4, threshold-dependent response-curve bias, and the 0/n bounds —
-are part of the result rather than footnotes to it.
+這個 track 要求記錄一個限制、分析它在何時以及為何失敗，並提出實用的準則。本專題鎖定一個已知的嚴重失敗，接著量測正確率基準本來就不是設計來量的東西：一個錯誤的數量屬於提示詞還是種子。產出是一份拆解、一個可達性檢驗、一份以人工標註對自動計數器的稽核，以及一個以成本為基礎、判斷何時重試與何時改寫的經驗法則；期末報告後並以第三個、新一代的模型檢查這些結論。這些限制，包括只有一位人工標註者、沒有標註者間 kappa、沒有錯誤解剖、介入只有 YOLO 且只在兩個 SD1.5 格、沒有混合模型、RQ4 沒有標註重做、反應曲線偏差取決於門檻、0/n 上界，以及 FLUX 的量化與小樣本標註，都是結果的一部分，而不是附註。
 
 ---
 
-## 10. Reproducing this report
+## 10. 重現本報告
 
-Create the virtual environment once if needed (`uv venv --python 3.11 .venv`), then run:
+需要的話先建立虛擬環境（`uv venv --python 3.11 .venv`），然後執行：
 
 ```bash
 uv pip install --python .venv/bin/python -r requirements.txt
-source scripts/_env.sh                    # puts .venv/bin on PATH and keeps caches repo-local
-python scripts/download_models.py         # SD1.5 + SDXL weights into .cache/
-bash scripts/run_study.sh                 # generate -> judge -> analyse (~4 h on one 8 GB card)
+source scripts/_env.sh                    # 把 .venv/bin 加到 PATH，並讓快取留在 repo 內
+python scripts/download_models.py         # SD1.5 + SDXL 權重下載到 .cache/
+bash scripts/run_study.sh                 # 生成 -> 計數 -> 分析（一張 8 GB 顯卡約 4 小時）
 
-# Build a blind labeling sheet from the run, or from the shipped sample path:
+# 從實驗結果建立盲標表，或使用已附的樣本路徑：
 python -m countprobe.label_tool --from-run results/study \
     --sample-out results/labels/sample_blind.csv \
     --out results/labels/sheet.html --total 400 --conf 0.25 --seed 0
 python -m countprobe.label_tool --sample results/labels/sample.csv \
     --out results/labels/sheet.html
 
-# Blind sheets used for the human labels (image id + category only, no N):
+# 人工標註用的盲標表（只有圖片 id 與類別，沒有 N）：
 python scripts/make_blind_sheets.py --sample results/labels/sample.csv \
     --images results/study/images --out results/labels/sheets
 
-# Join raw counts to their sample mappings:
+# 把原始計數接回樣本對照表：
 python -m scripts.assemble_labels \
     --raw results/labels/raw_H.csv --sample results/labels/sample.csv \
-    --annotator H --out results/labels/labels_human.csv     # human labels (reference)
+    --annotator H --out results/labels/labels_human.csv     # 人工標註（參照）
 python -m scripts.assemble_labels \
     --raw results/labels/raw_A.csv --sample results/labels/sample_sd15.csv \
     --raw results/labels/raw_B.csv --sample results/labels/sample_sdxl.csv \
-    --annotator A --out results/labels/labels.csv           # earlier AI labels (comparison)
+    --annotator A --out results/labels/labels.csv           # 先前的 AI 標註（對照）
 
-# Analyses at the primary threshold:
+# 主要門檻下的分析：
 python -m countprobe.analyze_reliability --run results/study --conf 0.25 --labels results/labels/labels_human.csv
 python -m countprobe.analyze_interventions --run results/study --conf 0.25
 python -m countprobe.audit --labels results/labels/labels_human.csv \
-    --judge results/study/yolo_counts.jsonl --conf 0.25 --out results/study/audit
+    --judge results/study/yolo_sd15.jsonl,results/study/yolo_sdxl.jsonl \
+    --conf 0.25 --out results/study/audit
 python scripts/threshold_sensitivity.py --run results/study \
     --labels results/labels/labels_human.csv --out results/study/threshold_sensitivity.json
-python scripts/compare_annotators.py      # human vs AI labels -> results/study/audit/human_vs_ai.json
+python scripts/compare_annotators.py      # 人工 vs AI 標註 -> results/study/audit/human_vs_ai.json
 python -m scripts.make_deck --run results/study --out assets/final_talk.pptx
 python -m unittest discover -s tests -p 'test_*.py'
 ```
 
-`scripts/fill_report.py` copies the analysis figures from `results/study/` to
-`docs/figures/` and checks that every figure linked from this report exists. It does not
-fill numeric placeholders or modify the report text; the prose and numbers here were
-written and checked manually against the versioned artifacts.
+**FLUX.1-schnell 延伸實驗。** 生成與 YOLO 計數在 Kaggle 上執行（`notebooks/kaggle_flux.ipynb`，需要 GPU T4、開啟網路，並在 Secrets 設定 Hugging Face 的 `HF_TOKEN`，因為 FLUX.1-schnell 需要先在模型頁同意授權條款）。notebook 輸出的 `manifest_flux.jsonl`、`yolo_flux.jsonl`、`run_flux.json` 放進 `results/study/`，圖片解壓到 `results/study/images/flux/` 之後：
 
-Every number in this report comes from the versioned text artifacts listed below, so the
-report can be checked without re-running the GPU work:
+```bash
+# 也可以在有 16 GB 以上顯卡的機器上直接生成：
+python -m countprobe.generate --model flux --design main --seeds 8 --quantize nf4 --out results/study
+python -m countprobe.judges --manifest results/study/manifest_flux.jsonl \
+    --out results/study/yolo_flux.jsonl --weights yolo11x.pt
+cat results/study/yolo_sd15.jsonl results/study/yolo_sdxl.jsonl results/study/yolo_flux.jsonl \
+    > results/study/yolo_counts.jsonl
 
-| Artefact | Written by | Read by |
+# 100 張 FLUX 盲標（抽樣前排除 8 張已以未盲方式看過的圖）：
+python scripts/make_label_sample.py --run results/study --model flux --total 100 \
+    --out results/labels/sample_flux.csv
+python -m countprobe.label_tool --sample results/labels/sample_flux.csv \
+    --out results/labels/sheet_flux.html
+python -m scripts.assemble_labels --raw results/labels/raw_flux.csv \
+    --sample results/labels/sample_flux.csv --annotator H --out results/labels/labels_flux.csv
+
+# FLUX 的稽核與三模型比較表：
+python -m countprobe.audit --labels results/labels/labels_flux.csv \
+    --judge results/study/yolo_flux.jsonl --conf 0.25 --out results/study/audit_flux
+python -m scripts.flux_summary --run results/study --labels results/labels/labels_flux.csv \
+    --out results/study/flux
+```
+
+`scripts/run_study.sh` 在 `yolo_flux.jsonl` 與 `labels_flux.csv` 存在時，會自動把 FLUX 併入計數、執行 FLUX 的稽核與比較表；400 張的稽核固定只用 SD1.5 與 SDXL 的計數。
+
+`scripts/fill_report.py` 把分析圖從 `results/study/` 複製到 `docs/figures/`，並檢查本報告連結的每一張圖都存在。它不填數字、也不修改報告文字；這裡的文字與數字都是人工撰寫並對照已版本控管的產出物檢查過的。（在 Windows 上請以 `PYTHONUTF8=1` 執行。）
+
+本報告的每個數字都來自下列已版本控管的文字產出物，所以不必重跑 GPU 工作就能檢查：
+
+| 產出物 | 由誰寫出 | 由誰讀取 |
 |---|---|---|
-| `results/study/manifest_sd15.jsonl`, `manifest_sdxl.jsonl` | `countprobe.generate` | every analysis |
-| `results/study/yolo_counts.jsonl` (and `yolo_sd15.jsonl`, `yolo_sdxl.jsonl`) | `countprobe.judges` | reliability, audit, interventions |
-| `results/labels/labels_human.csv` (from `raw_H.csv`) | `scripts.assemble_labels` | `countprobe.audit`, the reliability overlay, threshold sensitivity |
-| `results/labels/labels.csv` (earlier AI labels) | `scripts.assemble_labels` | `scripts/compare_annotators.py` only |
-| `results/study/audit/human_vs_ai.json` | `scripts/compare_annotators.py` | section 2.3 |
-| `results/study/reliability/{reliability.json,reliability_summary.csv,heldout_success.csv,reachability_matched.csv,icc_by_n.csv}` | `countprobe.analyze_reliability` | this report, `scripts.make_deck` |
-| `results/study/audit/{audit.json,audit_by_n.csv,response_curve_by_n.csv,audit_by_category.csv}` | `countprobe.audit` | this report, `scripts.make_deck` |
-| `results/study/interventions/{interventions.json,interventions_by_arm.csv,decision_rule.md}` | `countprobe.analyze_interventions` | this report, `scripts.make_deck` |
-| `results/study/threshold_sensitivity.json` | `scripts.threshold_sensitivity.py` | Appendix A |
+| `results/study/manifest_sd15.jsonl`、`manifest_sdxl.jsonl`、`manifest_flux.jsonl` | `countprobe.generate` | 每一個分析 |
+| `results/study/yolo_counts.jsonl`（以及 `yolo_sd15.jsonl`、`yolo_sdxl.jsonl`、`yolo_flux.jsonl`） | `countprobe.judges` | 可靠度、稽核、介入 |
+| `results/study/run_flux.json` | `countprobe.generate` | 第 2.2 節（FLUX 的設定與量化） |
+| `results/labels/labels_human.csv`（來自 `raw_H.csv`） | `scripts.assemble_labels` | `countprobe.audit`、可靠度疊圖、門檻敏感度 |
+| `results/labels/labels_flux.csv`（來自 `raw_flux.csv` 與 `sample_flux.csv`） | `scripts.assemble_labels` | FLUX 稽核、`scripts.flux_summary` |
+| `results/labels/labels.csv`（先前的 AI 標註） | `scripts.assemble_labels` | 只有 `scripts/compare_annotators.py` |
+| `results/study/audit/human_vs_ai.json` | `scripts/compare_annotators.py` | 第 2.3 節 |
+| `results/study/reliability/{reliability.json,reliability_summary.csv,heldout_success.csv,reachability_matched.csv,icc_by_n.csv}` | `countprobe.analyze_reliability` | 本報告、`scripts.make_deck` |
+| `results/study/audit/{audit.json,audit_by_n.csv,response_curve_by_n.csv,audit_by_category.csv}` | `countprobe.audit` | 本報告、`scripts.make_deck` |
+| `results/study/audit_flux/{audit.json,audit_by_n.csv,response_curve_by_n.csv,audit_by_category.csv}` | `countprobe.audit` | 第 3.4 節 |
+| `results/study/flux/{flux_summary.json,by_n_k8.csv,variance_k8.csv,labelled_by_model.csv,labelled_by_n.csv,flux_by_category.csv,flux_stubborn_prompts.csv}` | `scripts.flux_summary` | 第 3.4、4.4 節 |
+| `results/study/interventions/{interventions.json,interventions_by_arm.csv,decision_rule.md}` | `countprobe.analyze_interventions` | 本報告、`scripts.make_deck` |
+| `results/study/threshold_sensitivity.json` | `scripts.threshold_sensitivity.py` | 附錄 A |
 
-Timings on the machine used here, from the manifests: 2,240 SD1.5 images at 512 px and
-24 steps, 3.64 s each (136 minutes); 560 SDXL images at 768 px, 11.63 s each
-(109 minutes); one YOLO11x pass over 2,800 images on CPU, about 25 minutes; every analysis
-under 10 seconds. The 2,800 PNGs and the model weights are not versioned; the manifests,
-counts, labels, JSON/CSV artifacts and figures are. The figures in `docs/figures/` are
-copies of the ones the analyses write into `results/study/`.
+這裡使用的機器上、由 manifest 得到的時間：2,240 張 SD1.5 圖片 512 px、24 步，每張 3.64 秒（136 分鐘）；560 張 SDXL 圖片 768 px，每張 11.63 秒（109 分鐘）；YOLO11x 在 CPU 上跑完 2,800 張約 25 分鐘；每個分析都在 10 秒內。FLUX.1-schnell 在 Kaggle 的單張 T4 上 768 px、4 步、NF4，每張 22.4 秒（209 分鐘）。圖片 PNG 與模型權重沒有版本控管；manifest、計數、標註、JSON/CSV 產出物與圖都有。`docs/figures/` 中的圖是分析寫到 `results/study/` 的圖的複本。
 
 ---
 
-## Appendix A. Threshold sensitivity (YOLO confidence 0.15 / 0.25 / 0.5)
+## 附錄 A. 門檻敏感度（YOLO 信心門檻 0.15 / 0.25 / 0.5）
 
-The primary threshold is 0.25; 0.15 and 0.5 are sensitivity checks from
-`results/study/threshold_sensitivity.json`. The qualitative directions persist at all
-three thresholds: response slopes are positive, exact-count accuracy falls with N under
-both the detector and the human labels, and reachability is lower at high N. The
-magnitudes are threshold-dependent, and the label-detector response-curve difference is
-robust at 0.25 and 0.5 but includes zero at 0.15.
+主要門檻是 0.25；0.15 與 0.5 是來自 `results/study/threshold_sensitivity.json` 的敏感度檢查（只涵蓋 SD1.5 與 SDXL）。定性的方向在三個門檻下都成立：反應斜率為正，正確率在偵測器與人工標註下都隨 N 下降，高 N 時可達性較低。數值大小取決於門檻，人工減偵測器的反應曲線差在 0.25 與 0.5 下穩健，但在 0.15 下包含 0。
 
-**Reliability, reachability and accuracy trend.**
+**可靠度、可達性與正確率趨勢。**
 
-| conf | SD1.5 slope [95% CI] | SDXL slope [95% CI] | SD1.5 reachable | SDXL reachable | judge exact-rate slope [95% CI] | reference exact-rate slope [95% CI] | judge − reference slope diff [95% CI] |
+| 門檻 | SD1.5 斜率 [95% CI] | SDXL 斜率 [95% CI] | SD1.5 可達 | SDXL 可達 | 偵測器正確率斜率 [95% CI] | 參照正確率斜率 [95% CI] | 偵測器 − 參照斜率差 [95% CI] |
 |---|---|---|---|---|---|---|---|
 | 0.15 | 1.016 [0.808, 1.248] | 1.418 [1.157, 1.696] | 0.829 [0.724, 0.899] | 0.829 [0.724, 0.899] | −0.0570 [−0.0734, −0.0404] | −0.0615 [−0.0756, −0.0461] | +0.0044 [−0.0083, +0.0179] |
 | 0.25 | 0.891 [0.702, 1.103] | 1.282 [1.059, 1.534] | 0.914 [0.825, 0.960] | 0.829 [0.724, 0.899] | −0.0605 [−0.0765, −0.0426] | −0.0615 [−0.0756, −0.0461] | +0.0009 [−0.0129, +0.0163] |
 | 0.50 | 0.695 [0.536, 0.868] | 1.067 [0.885, 1.268] | 0.886 [0.790, 0.941] | 0.786 [0.676, 0.866] | −0.0608 [−0.0752, −0.0445] | −0.0615 [−0.0756, −0.0461] | +0.0007 [−0.0135, +0.0155] |
 
-Note that the SD1.5 reliability slope is compatible with 1 at 0.15 and 0.25 but is below
-1 at 0.5 (0.695 [0.536, 0.868]); SDXL is above 1 at 0.15 and 0.25, and its 0.5 interval
-includes 1 (1.067 [0.885, 1.268]). The "SD1.5 slope is compatible with 1" statement in
-the main text therefore applies to the primary threshold 0.25 (and 0.15), not to every
-threshold. The reference-label exact-rate slope is identical across rows because the
-labels do not depend on the detector threshold; the audit overall agreement and bias do
-change with threshold (bias −0.47 at 0.15, −0.86 at 0.25, −1.55 at 0.5).
+注意 SD1.5 的可靠度斜率在 0.15 與 0.25 下與 1 相容，但在 0.5 下小於 1（0.695 [0.536, 0.868]）；SDXL 在 0.15 與 0.25 下大於 1，0.5 下的區間包含 1（1.067 [0.885, 1.268]）。所以正文中「SD1.5 斜率與 1 相容」適用於主要門檻 0.25（以及 0.15），不是每個門檻。參照標註的正確率斜率在各列都相同，因為標註不受偵測器門檻影響；稽核的整體一致率與偏差則會隨門檻改變（0.15 時偏差 −0.47，0.25 時 −0.86，0.5 時 −1.55）。
 
-**Response curve: detector versus human labels on the audited subset.**
+**反應曲線：稽核子集上偵測器與人工標註的比較。**
 
-| conf | SD1.5 detector slope [95% CI] | SD1.5 label slope [95% CI] | SD1.5 label − detector [95% CI] | SDXL detector slope [95% CI] | SDXL label slope [95% CI] | SDXL label − detector [95% CI] |
+| 門檻 | SD1.5 偵測器斜率 [95% CI] | SD1.5 標註斜率 [95% CI] | SD1.5 標註 − 偵測器 [95% CI] | SDXL 偵測器斜率 [95% CI] | SDXL 標註斜率 [95% CI] | SDXL 標註 − 偵測器 [95% CI] |
 |---|---|---|---|---|---|---|
 | 0.15 | 1.077 [0.776, 1.423] | 1.242 [0.890, 1.728] | +0.165 [−0.068, +0.434] | 1.364 [1.094, 1.706] | 1.519 [1.159, 2.005] | +0.155 [−0.006, +0.374] |
 | 0.25 | 0.927 [0.666, 1.198] | 1.242 [0.890, 1.728] | +0.315 [+0.027, +0.684] | 1.241 [1.002, 1.514] | 1.519 [1.159, 2.005] | +0.278 [+0.061, +0.584] |
 | 0.50 | 0.751 [0.517, 0.983] | 1.242 [0.890, 1.728] | +0.491 [+0.144, +0.989] | 1.015 [0.825, 1.218] | 1.519 [1.159, 2.005] | +0.503 [+0.157, +0.962] |
 
-The label-minus-detector slope difference excludes zero at 0.25 and 0.5 for both models
-and includes zero at 0.15 for both. The detector understates the response at the primary
-threshold and at 0.5; at 0.15 the evidence for a difference is not there.
+人工減偵測器的斜率差在 0.25 與 0.5 下兩個模型都不含 0，在 0.15 下兩個模型都包含 0。偵測器在主要門檻與 0.5 下低估了反應；在 0.15 下沒有差異的證據。
 
-**Intervention contrasts.** These were tested only on SD1.5 at N = 4 and N = 8, with YOLO
-counts only.
+**介入對比。** 只在 SD1.5 的 N = 4 與 N = 8 測試，只有 YOLO 計數。
 
-| conf | explicit pooled count Δ [95% CI] | cluttered pooled count Δ [95% CI] | cluttered N = 8 count Δ [95% CI] | casual pooled exact Δ [95% CI] | casual pooled count Δ [95% CI] | pooled level(s) meeting joint heuristic |
+| 門檻 | explicit 合併數量 Δ [95% CI] | cluttered 合併數量 Δ [95% CI] | cluttered N = 8 數量 Δ [95% CI] | casual 合併正確率 Δ [95% CI] | casual 合併數量 Δ [95% CI] | 符合聯合經驗法則的合併層級 |
 |---|---|---|---|---|---|---|
 | 0.15 | +1.77 [+0.81, +2.89] | −1.50 [−2.78, −0.45] | −2.97 [−5.18, −1.28] | −0.091 [−0.147, −0.034] | +1.23 [+0.42, +2.06] | casual |
-| 0.25 | +1.40 [+0.49, +2.42] | −1.37 [−2.47, −0.43] | −2.64 [−4.52, −1.14] | −0.053 [−0.103, +0.000] | +0.82 [+0.07, +1.60] | none |
-| 0.50 | +0.93 [+0.26, +1.68] | −1.00 [−1.71, −0.34] | −1.94 [−3.03, −1.00] | −0.025 [−0.075, +0.031] | +0.19 [−0.56, +0.98] | none |
+| 0.25 | +1.40 [+0.49, +2.42] | −1.37 [−2.47, −0.43] | −2.64 [−4.52, −1.14] | −0.053 [−0.103, +0.000] | +0.82 [+0.07, +1.60] | 無 |
+| 0.50 | +0.93 [+0.26, +1.68] | −1.00 [−1.71, −0.34] | −1.94 [−3.03, −1.00] | −0.025 [−0.075, +0.031] | +0.19 [−0.56, +0.98] | 無 |
 
-Only casual phrasing at confidence 0.15 meets the post-hoc joint effectiveness heuristic
-(both exact-rate and mean-count CIs exclude zero) pooled; its N = 8 cell also meets it at
-0.15. At 0.25 and 0.5 no level meets it. The explicit and cluttered count effects persist
-across thresholds (pooled count CIs exclude zero at all three), but neither raises exact
-rate; all of these contrasts are exploratory, YOLO-only, and untested outside SD1.5 at
-N = 4 and N = 8. At every threshold the two reviewed cells keep retry under the 2×
-heuristic because the best alternatives remain below twice retry. Whether the best
-alternative is cheaper in marginal images per success varies by threshold: it is not at
-confidence 0.15 for N = 4 (retry 3.2 images/success against 3.33 for the best
-alternative), while it is at 0.25 and 0.5 and at N = 8 for all three thresholds.
+只有信心門檻 0.15 下的 casual 措辭在合併層級符合事後的聯合有效經驗法則（正確率與平均數量的信賴區間都不含 0）；它的 N = 8 格在 0.15 下也符合。在 0.25 與 0.5 下沒有任何層級符合。explicit 與 cluttered 的數量效果跨門檻都存在（三個門檻下合併的數量區間都不含 0），但兩者都沒有提高正確率；這些對比全部是探索性的、只有 YOLO，而且沒有在 SD1.5 的 N = 4 與 N = 8 之外測試。在每個門檻下，兩個檢視過的格在 2 倍經驗法則下都保留重試，因為最佳替代方案仍低於重試的兩倍。最佳替代方案在每次成功的邊際張數上是否較便宜則隨門檻而異：信心門檻 0.15 的 N = 4 不較便宜（重試每次成功 3.2 張，最佳替代方案 3.33 張），而在 0.25 與 0.5 以及三個門檻下的 N = 8 都較便宜。

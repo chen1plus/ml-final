@@ -5,36 +5,49 @@
     "scene": "plain",
     "layout": "none"
   },
-  "images": 1680,
+  "images": 2240,
   "images_by_model": {
+    "flux": 560,
     "sd15": 1120,
     "sdxl": 560
   },
   "prompts_by_model": {
+    "flux": 70,
     "sd15": 70,
     "sdxl": 70
   },
   "seeds_per_prompt_by_model": {
+    "flux": 8,
     "sd15": 16,
     "sdxl": 8
   },
   "slopes": {
+    "flux": {
+      "slope": 0.9674775449101795,
+      "lo": 0.8453430003917469,
+      "hi": 1.0942081453133419
+    },
     "sd15": {
       "slope": 0.8906624251497003,
       "lo": 0.7017671053738729,
       "hi": 1.1034220599595461
     },
     "sdxl": {
-      "slope": 1.2824476047904194,
+      "slope": 1.282447604790419,
       "lo": 1.0585558756844553,
       "hi": 1.5341550758931441
     }
   },
   "icc": {
+    "flux": 0.7357465623364217,
     "sd15": 0.4924152525476014,
     "sdxl": 0.4229026359337699
   },
   "icc_by_n_range": {
+    "flux": [
+      0.22580645161290322,
+      0.646002565198803
+    ],
     "sd15": [
       0.032627902198479546,
       0.3302703865178205
@@ -48,6 +61,57 @@
     "ci_method": "prompt-cluster bootstrap percentile 95%, resample prompts within model x N, 2000 reps",
     "n_boot": 2000,
     "models": {
+      "flux": {
+        "2": {
+          "icc": 0.3565193293612305,
+          "ci": [
+            -0.03800786369593709,
+            0.5374372152785889
+          ]
+        },
+        "3": {
+          "icc": 0.646002565198803,
+          "ci": [
+            0.08117082230905363,
+            0.7547770599028629
+          ]
+        },
+        "4": {
+          "icc": 0.4451737451737452,
+          "ci": [
+            0.12858041459697764,
+            0.6456346790139295
+          ]
+        },
+        "5": {
+          "icc": 0.22580645161290322,
+          "ci": [
+            0.017261431446935087,
+            0.3780645745390042
+          ]
+        },
+        "6": {
+          "icc": 0.26948289264540387,
+          "ci": [
+            0.020487614329838377,
+            0.4929034972326011
+          ]
+        },
+        "8": {
+          "icc": 0.37505780300735103,
+          "ci": [
+            0.1738093344846988,
+            0.4866538451807254
+          ]
+        },
+        "10": {
+          "icc": 0.23371559752421905,
+          "ci": [
+            0.05029323656289656,
+            0.38723156407647485
+          ]
+        }
+      },
       "sd15": {
         "2": {
           "icc": 0.24872324601272622,
@@ -156,6 +220,13 @@
     "ci_method": "prompt-cluster bootstrap percentile 95%, resample prompts within model, 2000 reps",
     "n_boot": 2000,
     "models": {
+      "flux": {
+        "icc": 0.7357465623364217,
+        "ci": [
+          0.6275836984810604,
+          0.8210253274730842
+        ]
+      },
       "sd15": {
         "icc": 0.4924152525476014,
         "ci": [
@@ -173,14 +244,25 @@
     }
   },
   "stable_wrong_mode": {
+    "flux": 0.21428571428571427,
     "sd15": 0.04285714285714286,
     "sdxl": 0.12857142857142856
   },
   "reachable_overall": {
+    "flux": 0.9285714285714286,
     "sd15": 0.9142857142857143,
     "sdxl": 0.8285714285714286
   },
   "unreachable_share_by_n": {
+    "flux": {
+      "2": 0.0,
+      "3": 0.2,
+      "4": 0.0,
+      "5": 0.1,
+      "6": 0.1,
+      "8": 0.1,
+      "10": 0.0
+    },
     "sd15": {
       "2": 0.0,
       "3": 0.0,
@@ -208,6 +290,176 @@
       8
     ],
     "models": {
+      "flux": {
+        "2": {
+          "prompts": 10,
+          "seeds": 8,
+          "reachable_rate": 1.0,
+          "reachable_rate_ci": [
+            0.7224672001371109,
+            1.0
+          ],
+          "unreachable_rate": 0.0,
+          "unreachable_rate_ci": [
+            0.0,
+            0.27753279986288915
+          ],
+          "success@4": 0.9571428571428571,
+          "success@4_ci": [
+            0.8928571428571429,
+            1.0
+          ],
+          "success@8": 1.0,
+          "success@8_ci": [
+            1.0,
+            1.0
+          ]
+        },
+        "3": {
+          "prompts": 10,
+          "seeds": 8,
+          "reachable_rate": 0.8,
+          "reachable_rate_ci": [
+            0.49016247153664183,
+            0.9433178485456247
+          ],
+          "unreachable_rate": 0.2,
+          "unreachable_rate_ci": [
+            0.056682151454375246,
+            0.5098375284633582
+          ],
+          "success@4": 0.7957142857142857,
+          "success@4_ci": [
+            0.49857142857142855,
+            0.9957142857142858
+          ],
+          "success@8": 0.8,
+          "success@8_ci": [
+            0.5,
+            1.0
+          ]
+        },
+        "4": {
+          "prompts": 10,
+          "seeds": 8,
+          "reachable_rate": 1.0,
+          "reachable_rate_ci": [
+            0.7224672001371109,
+            1.0
+          ],
+          "unreachable_rate": 0.0,
+          "unreachable_rate_ci": [
+            0.0,
+            0.27753279986288915
+          ],
+          "success@4": 0.9042857142857142,
+          "success@4_ci": [
+            0.7985714285714286,
+            0.9757142857142858
+          ],
+          "success@8": 1.0,
+          "success@8_ci": [
+            1.0,
+            1.0
+          ]
+        },
+        "5": {
+          "prompts": 10,
+          "seeds": 8,
+          "reachable_rate": 0.9,
+          "reachable_rate_ci": [
+            0.5958499732047616,
+            0.982123786904927
+          ],
+          "unreachable_rate": 0.1,
+          "unreachable_rate_ci": [
+            0.017876213095072896,
+            0.40415002679523837
+          ],
+          "success@4": 0.7871428571428571,
+          "success@4_ci": [
+            0.5457142857142857,
+            0.9428571428571428
+          ],
+          "success@8": 0.9,
+          "success@8_ci": [
+            0.7,
+            1.0
+          ]
+        },
+        "6": {
+          "prompts": 10,
+          "seeds": 8,
+          "reachable_rate": 0.9,
+          "reachable_rate_ci": [
+            0.5958499732047616,
+            0.982123786904927
+          ],
+          "unreachable_rate": 0.1,
+          "unreachable_rate_ci": [
+            0.017876213095072896,
+            0.40415002679523837
+          ],
+          "success@4": 0.6614285714285715,
+          "success@4_ci": [
+            0.4699642857142857,
+            0.8371428571428572
+          ],
+          "success@8": 0.9,
+          "success@8_ci": [
+            0.7,
+            1.0
+          ]
+        },
+        "8": {
+          "prompts": 10,
+          "seeds": 8,
+          "reachable_rate": 0.9,
+          "reachable_rate_ci": [
+            0.5958499732047616,
+            0.982123786904927
+          ],
+          "unreachable_rate": 0.1,
+          "unreachable_rate_ci": [
+            0.017876213095072896,
+            0.40415002679523837
+          ],
+          "success@4": 0.6214285714285714,
+          "success@4_ci": [
+            0.4428571428571429,
+            0.7714285714285715
+          ],
+          "success@8": 0.9,
+          "success@8_ci": [
+            0.7,
+            1.0
+          ]
+        },
+        "10": {
+          "prompts": 10,
+          "seeds": 8,
+          "reachable_rate": 1.0,
+          "reachable_rate_ci": [
+            0.7224672001371109,
+            1.0
+          ],
+          "unreachable_rate": 0.0,
+          "unreachable_rate_ci": [
+            0.0,
+            0.27753279986288915
+          ],
+          "success@4": 0.7057142857142857,
+          "success@4_ci": [
+            0.6,
+            0.8114285714285714
+          ],
+          "success@8": 1.0,
+          "success@8_ci": [
+            1.0,
+            1.0
+          ]
+        }
+      },
       "sd15": {
         "2": {
           "prompts": 10,
@@ -550,6 +802,20 @@
       }
     },
     "overall": {
+      "flux": {
+        "prompts": 70,
+        "seeds_per_prompt": 8,
+        "reachable_rate": 0.9285714285714286,
+        "reachable_rate_ci": [
+          0.8434458778290468,
+          0.969105782962153
+        ],
+        "unreachable_rate": 0.07142857142857142,
+        "unreachable_rate_ci": [
+          0.030894217037847033,
+          0.15655412217095316
+        ]
+      },
       "sd15": {
         "prompts": 70,
         "seeds_per_prompt": 16,
@@ -586,6 +852,153 @@
     "reachable_first_k_ci_method": "Wilson score 95% interval over prompts",
     "reachable_subset_avg_ci_method": "prompt-cluster bootstrap percentile 95% over prompts, resample prompts within model x N, 2000 reps",
     "models": {
+      "flux": {
+        "seeds_per_prompt": 8,
+        "by_n": {
+          "2": {
+            "prompts": 10,
+            "reachable_first_k": 1.0,
+            "reachable_first_k_ci": [
+              0.7224672001371109,
+              1.0
+            ],
+            "unreachable_first_k": 0.0,
+            "unreachable_first_k_ci": [
+              0.0,
+              0.27753279986288915
+            ],
+            "reachable_subset_avg": 1.0,
+            "reachable_subset_avg_ci": [
+              1.0,
+              1.0
+            ]
+          },
+          "3": {
+            "prompts": 10,
+            "reachable_first_k": 0.8,
+            "reachable_first_k_ci": [
+              0.49016247153664183,
+              0.9433178485456247
+            ],
+            "unreachable_first_k": 0.2,
+            "unreachable_first_k_ci": [
+              0.056682151454375246,
+              0.5098375284633582
+            ],
+            "reachable_subset_avg": 0.8,
+            "reachable_subset_avg_ci": [
+              0.5,
+              1.0
+            ]
+          },
+          "4": {
+            "prompts": 10,
+            "reachable_first_k": 1.0,
+            "reachable_first_k_ci": [
+              0.7224672001371109,
+              1.0
+            ],
+            "unreachable_first_k": 0.0,
+            "unreachable_first_k_ci": [
+              0.0,
+              0.27753279986288915
+            ],
+            "reachable_subset_avg": 1.0,
+            "reachable_subset_avg_ci": [
+              1.0,
+              1.0
+            ]
+          },
+          "5": {
+            "prompts": 10,
+            "reachable_first_k": 0.9,
+            "reachable_first_k_ci": [
+              0.5958499732047616,
+              0.982123786904927
+            ],
+            "unreachable_first_k": 0.1,
+            "unreachable_first_k_ci": [
+              0.017876213095072896,
+              0.40415002679523837
+            ],
+            "reachable_subset_avg": 0.9,
+            "reachable_subset_avg_ci": [
+              0.7,
+              1.0
+            ]
+          },
+          "6": {
+            "prompts": 10,
+            "reachable_first_k": 0.9,
+            "reachable_first_k_ci": [
+              0.5958499732047616,
+              0.982123786904927
+            ],
+            "unreachable_first_k": 0.1,
+            "unreachable_first_k_ci": [
+              0.017876213095072896,
+              0.40415002679523837
+            ],
+            "reachable_subset_avg": 0.9,
+            "reachable_subset_avg_ci": [
+              0.7,
+              1.0
+            ]
+          },
+          "8": {
+            "prompts": 10,
+            "reachable_first_k": 0.9,
+            "reachable_first_k_ci": [
+              0.5958499732047616,
+              0.982123786904927
+            ],
+            "unreachable_first_k": 0.1,
+            "unreachable_first_k_ci": [
+              0.017876213095072896,
+              0.40415002679523837
+            ],
+            "reachable_subset_avg": 0.9,
+            "reachable_subset_avg_ci": [
+              0.7,
+              1.0
+            ]
+          },
+          "10": {
+            "prompts": 10,
+            "reachable_first_k": 1.0,
+            "reachable_first_k_ci": [
+              0.7224672001371109,
+              1.0
+            ],
+            "unreachable_first_k": 0.0,
+            "unreachable_first_k_ci": [
+              0.0,
+              0.27753279986288915
+            ],
+            "reachable_subset_avg": 1.0,
+            "reachable_subset_avg_ci": [
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "prompts": 70,
+        "reachable_first_k_overall": 0.9285714285714286,
+        "reachable_first_k_ci_overall": [
+          0.8434458778290468,
+          0.969105782962153
+        ],
+        "unreachable_first_k_overall": 0.07142857142857142,
+        "unreachable_first_k_ci_overall": [
+          0.030894217037847033,
+          0.15655412217095316
+        ],
+        "reachable_subset_avg_overall": 0.9285714285714286,
+        "reachable_subset_avg_ci_overall": [
+          0.8571428571428571,
+          0.9857142857142858
+        ]
+      },
       "sd15": {
         "seeds_per_prompt": 16,
         "by_n": {
@@ -887,6 +1300,7 @@
     "definition": "Hypergeometric success@k on the untouched last 8 seeds of each prompt with >= 16 seeds: 1 - C(m_test - c_test, k) / C(m_test, k), averaged over prompts; no Laplace smoothing and no train-half success-rate extrapolation",
     "ci_method": "prompt-cluster bootstrap percentile 95% over prompts, resample prompts within model x N, 2000 reps (for k = 4 and k = 8)",
     "models": {
+      "flux": null,
       "sd15": {
         "seeds_per_prompt": 16,
         "by_n": {
@@ -1060,6 +1474,10 @@
       "16": 0.17074972298248092
     },
     "by_model": {
+      "flux": {
+        "seeds_per_prompt": 8,
+        "upper_bound": 0.31234397806636793
+      },
       "sd15": {
         "seeds_per_prompt": 16,
         "upper_bound": 0.17074972298248092

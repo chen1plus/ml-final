@@ -1,0 +1,14 @@
+{
+  "model": "flux",
+  "repo": "black-forest-labs/FLUX.1-schnell",
+  "size": 768,
+  "steps": 4,
+  "scheduler": "default",
+  "guidance": 0.0,
+  "device": "cuda",
+  "quantize": "nf4",
+  "arms": [
+    "main"
+  ],
+  "shard": "0/1"
+}
