@@ -12,6 +12,8 @@ Every number in this report comes from the versioned artifacts under `results/`;
 
 Text-to-image models often draw the wrong number of objects. Benchmarks report how often this happens, but not whether a wrong count is a property of the prompt or of the random seed, two cases that call for opposite remedies (retry versus restructure). We generate 2,800 images (10 object categories, 7 requested counts, 16 seeds per prompt on SD1.5 and 8 on SDXL), decompose count variance, measure reachability and success@k, and audit the YOLO counter against 400 blind human counts. On SD1.5, exact-count accuracy falls from 0.61 to 0.09 as the requested count grows from 2 to 10. Within-count ICC is at most 0.25 for N ≤ 5 and about 0.33 at N = 6–8, so small-count failures are mostly seed luck. Retrying costs 1.6 images per exact image at N = 2 but 11.4 at N = 10, and none of the prompt rewordings we tested raised exact-count accuracy. YOLO under-counts large piles, so response-curve slopes depend on the instrument, while the accuracy trend does not. After the final talk we repeated the main arm on a newer architecture, FLUX.1-schnell (560 images, 4-bit, with 100 more blind human counts). Its slope is close to 1 (YOLO 0.97, human 1.07, and here the detector does not distort it), its exact-count accuracy is higher at every count under YOLO (0.41 overall against 0.28 and 0.31 at 8 seeds), yet still at most 0.36 for N ≥ 6; seed luck remains the largest share of the error and retrying is cheaper, but answers are more consistent per prompt.
 
+Code, counts and labels: <https://github.com/chen1plus/ml-final>.
+
 ---
 
 ## 1. Introduction
