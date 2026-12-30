@@ -87,8 +87,9 @@ curve (RQ1), prompt-versus-seed variance (RQ2), reachability and the cost of ret
 │   ├── make_deck.py          builds the final talk slides from the results
 │   └── fill_report.py        copies figures into docs/figures and checks report links
 ├── notebooks/
-│   └── kaggle_flux.ipynb     FLUX.1-schnell generation + counting on a Kaggle T4
-├── tests/                    unit tests (34 tests)
+│   ├── kaggle_flux.ipynb     FLUX.1-schnell generation + counting on a Kaggle T4 (main arm)
+│   └── kaggle_flux_phrasing.ipynb  the same for the phrasing arm (640 images, one GPU)
+├── tests/                    unit tests (35 tests)
 ├── results/
 │   ├── study/                manifests, YOLO counts and every analysis output
 │   └── labels/               human labels, sample maps, earlier AI labels
@@ -97,7 +98,7 @@ curve (RQ1), prompt-versus-seed variance (RQ2), reachability and the cost of ret
 │   ├── figures/              figures used in the report
 │   └── process/              proposal, literature review, feasibility memo,
 │                             TA feedback, deviations log, talk scripts
-└── assets/                   slides: proposal talk and final talk (English / Chinese)
+└── assets/                   slides: proposal talk and final talk; Report/ holds the LaTeX report
 ```
 
 ---
