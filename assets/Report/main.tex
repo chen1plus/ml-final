@@ -465,7 +465,7 @@ should be read with caution.
   \label{tab:audit-flux}
 \end{table}
 
-\figbox[0.6\linewidth]{flux_judge_bias_by_n.png}{\flux{}: detector bias against
+\figbox[0.5\linewidth]{flux_judge_bias_by_n.png}{\flux{}: detector bias against
   the human count, by requested count.}{fig:bias-flux}
 
 % =====================================================================
@@ -530,11 +530,11 @@ seed (Section~\ref{sec:rq2}).
   \label{tab:main}
 \end{table}
 
-\figbox{response_curve.png}{Number-response curve on the main arm for all
+\figbox[0.55\linewidth]{response_curve.png}{Number-response curve on the main arm for all
   three models. Error bars are $\pm 1$ SD across images (not confidence
   intervals). Stars: human-label means on the audited \sdv{}/\sdxl{} subset.}{fig:response}
 
-\figbox[0.75\linewidth]{generated_examples.png}{Example \flux{} images at $N = 4$, 8 and 10:
+\figbox[0.6\linewidth]{generated_examples.png}{Example \flux{} images at $N = 4$, 8 and 10:
   exact, too few, too many, by the human count printed under each image. Rule:
   within the 100 labelled \flux{} images, the one with the lowest sample id in
   each cell (\texttt{scripts/make\_examples\_figure.py}).}{fig:examples}
@@ -587,10 +587,10 @@ image within a few tries; as the count grows it takes more images, and some
 prompts never succeed within our budget, so resampling alone is no longer
 worth it.
 
-\figbox{success_at_k.png}{In-sample success@$k$ (left; \sdv{} 16 seeds,
+\figbox[0.65\linewidth]{success_at_k.png}{In-sample success@$k$ (left; \sdv{} 16 seeds,
   \sdxl{} and \flux{} 8) and held-out success@$k$ on the untouched last eight
   \sdv{} seeds (right).}{fig:successk}
-\figbox{cost_of_remedies.png}{Images per exact image for retrying and for the
+\figbox[0.6\linewidth]{cost_of_remedies.png}{Images per exact image for retrying and for the
   tested prompt-side alternatives.}{fig:cost}
 
 \subsection{A newer architecture: \flux{} (RQ1--RQ3)}\label{sec:flux}

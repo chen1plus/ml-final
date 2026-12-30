@@ -403,7 +403,7 @@ YOLO 平均少數 0.54 個（$-0.90$ 到 $-0.23$），也比 SD 模型的 0.87 �
   \label{tab:audit-flux}
 \end{table}
 
-\figbox[0.6\linewidth]{flux_judge_bias_by_n.png}{\flux{}：偵測器相對於人工計數的
+\figbox[0.5\linewidth]{flux_judge_bias_by_n.png}{\flux{}：偵測器相對於人工計數的
   偏差，依要求數量分列。}{fig:bias-flux}
 
 % =====================================================================
@@ -461,10 +461,10 @@ YOLO 平均少數 0.54 個（$-0.90$ 到 $-0.23$），也比 SD 模型的 0.87 �
   \label{tab:main}
 \end{table}
 
-\figbox{response_curve.png}{三個模型在主實驗組上的數量反應曲線。誤差線為圖片間
+\figbox[0.55\linewidth]{response_curve.png}{三個模型在主實驗組上的數量反應曲線。誤差線為圖片間
   的 $\pm 1$ SD（不是信賴區間）。星號：\sdv{}／\sdxl{} 稽核子集上的人工標註平均。}{fig:response}
 
-\figbox[0.75\linewidth]{generated_examples.png}{$N = 4$、8、10 的 \flux{} 生成範例：
+\figbox[0.6\linewidth]{generated_examples.png}{$N = 4$、8、10 的 \flux{} 生成範例：
   依每張圖下方標示的人工計數，分為正確、太少、太多。選圖規則：在 100 張有標註
   的 \flux{} 圖中，取每一格樣本編號最小的一張
   （\texttt{scripts/make\_examples\_figure.py}）。}{fig:examples}
@@ -506,9 +506,9 @@ $N = 8$ 降到 0.40（0.10--0.70），$N = 10$ 為 0.50（0.20--0.80）。重抽
 總結來說，重抽對數量少的提示詞非常有效，通常幾張圖內就能得到正確結果；但數量越多，
 需要的張數越多，而且有一部分提示詞在我們的預算內始終畫不對，這時單靠重抽並不划算。
 
-\figbox{success_at_k.png}{樣本內 success@$k$（左；\sdv{} 16 個種子，\sdxl{} 與
+\figbox[0.65\linewidth]{success_at_k.png}{樣本內 success@$k$（左；\sdv{} 16 個種子，\sdxl{} 與
   \flux{} 8 個），以及 \sdv{} 未使用過的後 8 個種子上的保留驗證 success@$k$（右）。}{fig:successk}
-\figbox{cost_of_remedies.png}{重試與各種已測試的提示詞端替代方案，每得到一張正確
+\figbox[0.6\linewidth]{cost_of_remedies.png}{重試與各種已測試的提示詞端替代方案，每得到一張正確
   圖所需的張數。}{fig:cost}
 
 \subsection{較新的架構：\flux{}（RQ1--RQ3）}\label{sec:flux}
