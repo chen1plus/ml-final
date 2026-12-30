@@ -469,8 +469,8 @@ def interventions_block(run: Path, conf: float, n_boot: int, seed: int) -> dict:
             "contrasts are exploratory; no multiplicity correction is applied",
             "prompt-side remedies were only run on the tested_cells; elsewhere retry is the "
             "untested reference",
-            "the effectiveness rule and 2x decision factor are post-hoc heuristics, not "
-            "specified in the original proposal",
+            "the effectiveness rule and 2x decision factor are heuristics set before the "
+            "intervention results were analysed; neither is written in the original proposal",
         ],
     }
 
@@ -563,8 +563,8 @@ def main() -> None:
             "reliability uses countprobe.analyze_reliability public functions when available "
             "and otherwise falls back to manifest + YOLO JSON directly",
             "all intervention contrasts are exploratory; no multiplicity correction is applied",
-            "the effectiveness rule and 2x decision factor are post-hoc heuristics, not "
-            "specified in the original proposal",
+            "the effectiveness rule and 2x decision factor are heuristics set before the "
+            "intervention results were analysed; neither is written in the original proposal",
         ],
         "by_conf": {},
     }

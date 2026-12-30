@@ -208,7 +208,7 @@ are not designed to answer: whether the failure lives in the prompt or in the se
 output is not a new generator or another leaderboard, but a decomposition, a reachability
 test, and a cost-based rule for when to resample and when to restructure.
 
-**References** (full notes in `docs/literature_review.md`): Ghosh et al. 2023 (GenEval);
+**References** (full notes in `docs/process/literature_review.md`): Ghosh et al. 2023 (GenEval);
 Kamath et al. 2025 (GenEval 2); Guo et al. 2026 (T2ICountBench); Wadhwa et al. 2026
 (NumBench); Binyamin et al. 2025 (CountGen); Li et al. 2025 (CountDiffusion); Lee et al.
 2025 (CountCluster); Boo et al. 2025 (CountSteer); Mondal et al. 2026 (CountLoop).

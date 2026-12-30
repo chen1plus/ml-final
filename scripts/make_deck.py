@@ -995,11 +995,11 @@ def slide_decision(prs, run: Path, rel: dict, iv: dict) -> None:
     untested = [row for row in rows if not row.get("tested")]
     factor = decision.get("factor", 2.0)
     rule_top = L(
-        f"Rule (post-hoc policy heuristic, not pre-registered): recommend a prompt-side remedy only if "
-        f"its exact rate is at least {factor:g}× retry's; otherwise keep retry. The factor was chosen "
-        "after looking at the results and is not cost-minimising.",
-        f"規則（事後的策略經驗法則，未預先註冊）：只有當提示詞端補救的完全正確率至少是重抽的 {factor:g}× "
-        "時才建議採用；否則維持重抽。這個倍數是看過結果後才選定的，並非成本最小化。",
+        f"Rule (policy heuristic set before the results were analysed, not in the proposal): recommend "
+        f"a prompt-side remedy only if its exact rate is at least {factor:g}× retry's; otherwise keep "
+        "retry. The factor is not cost-minimising.",
+        f"規則（在分析結果前訂定、未寫在提案中的策略經驗法則）：只有當提示詞端補救的完全正確率至少是重抽的 "
+        f"{factor:g}× 時才建議採用；否則維持重抽。這個倍數並非成本最小化。",
     )
     card(slide, Inches(0.55), Inches(1.5), Inches(12.15), Inches(0.82), fill=DARK)
     textbox(slide, Inches(0.72), Inches(1.56), Inches(11.85), Inches(0.75),
@@ -1083,10 +1083,10 @@ def slide_decision(prs, run: Path, rel: dict, iv: dict) -> None:
     card(slide, Inches(7.38), Inches(4.75), Inches(5.32), Inches(1.08), fill=TINT)
     textbox(slide, Inches(7.5), Inches(4.82), Inches(5.1), Inches(1.45),
             L("Images per success = 1 / exact rate (lower is cheaper). SD1.5 N=4/8 tested; "
-              "SDXL reference shown, prompt-side remedies not tested. Under the post-hoc 2× heuristic, "
+              "SDXL reference shown, prompt-side remedies not tested. Under the 2× heuristic, "
               "retry is kept in both tested cells even though the best alternative is cheaper.",
               "每次成功所需張數 = 1 / 完全正確率（越低越便宜）。已測試 SD1.5 N=4/8；"
-              "圖中顯示 SDXL 參考值，但未測試提示詞端補救。依事後的 2× 經驗法則，"
+              "圖中顯示 SDXL 參考值，但未測試提示詞端補救。依 2× 經驗法則，"
               "兩個已測試組合都維持重抽，儘管最佳替代方案更便宜。"),
             size=10.5, space_after=2)
     footer(slide, L("Decision rule from results/study/interventions/interventions.json and decision_rule.md; "
@@ -1169,8 +1169,8 @@ def slide_limits(prs, run: Path, rel: dict, audit: dict, threshold: dict) -> Non
             "· 缺少的分析：錯誤剖析、可達與不可達的切分，以及截距/斜率的處理組對比。"
             f"反應曲線的敏感度取決於門檻：標註與偵測器斜率差{sens_txt}。"),
             size=13.5, space_after=5)
-    footer(slide, L("Every deviation from the proposal is logged in docs/deviations.md.",
-                    "所有與提案不同之處都記錄在 docs/deviations.md。"))
+    footer(slide, L("Every deviation from the proposal is logged in docs/process/deviations.md.",
+                    "所有與提案不同之處都記錄在 docs/process/deviations.md。"))
 
 
 def slide_takeaway(prs, run: Path, rel: dict, audit: dict, iv: dict) -> None:
@@ -1227,10 +1227,10 @@ def slide_takeaway(prs, run: Path, rel: dict, audit: dict, iv: dict) -> None:
           f"is {h8:.2f} at N=8 and {h10:.2f} at N=10.",
           f"· 相同 k=8 時的可達性為{k8_txt}；在 SD1.5 未使用的 8 個種子上，保留集 success@8 "
           f"在 N=8 為 {h8:.2f}、N=10 為 {h10:.2f}。"),
-        L(f"· Prompt remedies do not reach the {factor:g}× post-hoc heuristic: no tested cell "
+        L(f"· Prompt remedies do not reach the {factor:g}× heuristic: no tested cell "
           "(SD1.5 N=4/8) qualifies; alternatives can be cheaper per success "
           f"({alt_txt}).",
-          f"· 提示詞補救沒有達到 {factor:g}× 的事後經驗法則：沒有任何已測試組合（SD1.5 N=4/8）符合；"
+          f"· 提示詞補救沒有達到 {factor:g}× 的經驗法則：沒有任何已測試組合（SD1.5 N=4/8）符合；"
           f"但替代方案每次成功的成本可能更低（{alt_txt}）。"),
         L("· Cluttered scenes reduce the mean count and explicit wording increases it, but neither "
           "raises exact accuracy to the rule; all 21 RQ4 contrasts are exploratory, SD1.5-only, "
@@ -1238,9 +1238,9 @@ def slide_takeaway(prs, run: Path, rel: dict, audit: dict, iv: dict) -> None:
           "· cluttered 場景降低平均數量、explicit 措辭提高平均數量，但兩者都沒有讓完全正確率達到規則；"
           "21 個 RQ4 對比都是探索性的、僅 SD1.5、未做多重比較校正。"),
         L("· The practical payoff is a price list: what a wrong count costs in images, and which fix "
-          "is cheapest; but the 2× rule is a post-hoc heuristic, not a proven policy.",
+          "is cheapest; but the 2× rule is a heuristic, not a proven policy.",
           "· 實務上的收穫是一張價目表：數量錯誤要多花多少張圖，以及哪種修正最便宜；"
-          "但 2× 規則是事後的經驗法則，不是已證實的策略。"),
+          "但 2× 規則只是經驗法則，不是已證實的策略。"),
     ]
     textbox(slide, Inches(0.9), Inches(1.75), Inches(11.4), Inches(4.8),
             "\n".join(bullets), size=17, space_after=6, color=ON_DARK)

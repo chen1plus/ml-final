@@ -13,12 +13,12 @@ requested count N and the same category.  Two kinds of number come out:
     in exact rate, mean count and images per success, with a 95% cluster bootstrap over
     prompts.  Reference and treatment are paired on category x N and share every
     resample, so the two arms of a contrast are compared like for like.  A level is
-    called "effective" by a post-hoc heuristic (chosen for this analysis, not specified
-    in the original proposal) when the exact-rate CI and the mean-count CI both
+    called "effective" by a heuristic set before the intervention results were analysed
+    (not written in the original proposal) when the exact-rate CI and the mean-count CI both
     exclude 0.  All contrasts are exploratory: no multiplicity correction is applied.
 
-Decision rule (also written into ``decision_rule.md``): a post-hoc policy heuristic
-(also not specified in the original proposal) recommends a remedy only when its
+Decision rule (also written into ``decision_rule.md``): a policy heuristic, likewise set
+before the intervention results were analysed and not written in the proposal, recommends a remedy only when its
 empirical success probability is at least 2x the reference's (retrying the same prompt);
 otherwise "retry" is kept.  The reference cell is numeral + plain + no layout.
 Interventions were only run on sd15 (SD1.5) at N = 4 and N = 8; for every other
@@ -46,7 +46,11 @@ Assumptions:
     of pooled means is the paired estimator and the bootstrap resamples those units;
   * arms, models or levels missing from the run are skipped with a printed warning; the
     JSON records which arm levels were actually present (``arm_levels``) and carries an
-    empty ``models`` block for an arm the run does not have.
+    empty ``models`` block for an arm the run does not have;
+  * the cells in ``EXCLUDED_CELLS`` are dropped on load.  The car realistic-scene prompt
+    asks for "other cars in the background", so a count of cars cannot be matched to
+    the N requested; the exclusion was decided after the run and is recorded in
+    ``interventions.json`` (``excluded_cells``).
 """
 
 from __future__ import annotations
@@ -71,11 +75,23 @@ from countprobe.prompts import PHRASINGS, SCENES  # noqa: E402
 # The cell every intervention is compared against: the plain numeral request.
 REFERENCE = {"phrasing": "numeral", "scene": "plain", "layout": "none"}
 
+# Cells left out of every analysis here, decided after the run.  The car realistic scene
+# reads "parked on a street with buildings and other cars in the background": the prompt
+# itself asks for extra cars, so counting cars no longer measures the requested N.
+EXCLUDED_CELLS = (
+    {
+        "category": "car",
+        "scene": "realistic",
+        "reason": "the prompt asks for other cars in the background, so the car count "
+                  "cannot be matched to the requested N",
+    },
+)
+
 # Remedies in reporting order; "retry" is the reference cell (same prompt, new seeds).
 REMEDIES = ("retry", "rephrase", "change scene", "layout")
 
-# Post-hoc policy heuristic (not specified in the original proposal): a remedy must at
-# least double the reference success probability to be recommended under this rule.
+# Policy heuristic set before the intervention results were analysed (not written in the
+# original proposal): a remedy must at least double the reference success probability to be recommended under this rule.
 RECOMMEND_FACTOR = 2.0
 
 # Seed budgets whose chance-of-a-correct-seed figure is reported.
@@ -209,6 +225,8 @@ def load_joined(run: Path, conf: float) -> pd.DataFrame:
         print(f"warning: {int(duplicated.sum())} duplicate image row(s); kept the first")
         df = df.loc[~duplicated].copy()
 
+    df = drop_excluded(df)
+
     df["model"] = df["model"].astype(str)
     df["pred"] = df["pred"].astype(int)
     df["exact"] = df["pred"] == df["n"]
@@ -235,6 +253,20 @@ def load_joined(run: Path, conf: float) -> pd.DataFrame:
             "under",
         ]
     ].reset_index(drop=True)
+
+
+def drop_excluded(df: pd.DataFrame) -> pd.DataFrame:
+    """Remove the rows of every cell in ``EXCLUDED_CELLS``, printing how many went."""
+    for cell in EXCLUDED_CELLS:
+        keys = {k: v for k, v in cell.items() if k != "reason"}
+        mask = np.ones(len(df), dtype=bool)
+        for col, value in keys.items():
+            mask &= (df[col] == value).to_numpy()
+        if mask.any():
+            label = ", ".join(f"{k}={v}" for k, v in keys.items())
+            print(f"note: excluded {int(mask.sum())} image(s) with {label}: {cell['reason']}")
+            df = df.loc[~mask].copy()
+    return df
 
 
 # ---------------------------------------------------------------- arms
@@ -730,8 +762,8 @@ def decision_rows(summary: pd.DataFrame) -> list[dict]:
     against retry is made: the row is marked ``tested = False`` and the recommendation
     says so rather than presenting retry as the highest-probability remedy.
 
-    The 2x recommendation factor is a post-hoc policy heuristic, not a rule from the
-    original proposal.  For tested cells the row reports the retry exact rate and the
+    The 2x recommendation factor is a policy heuristic set before the intervention
+    results were analysed; it is not written in the original proposal.  For tested cells the row reports the retry exact rate and the
     best alternative exact rate separately, plus separate images-per-success values for
     retry and for the best alternative, and the recommendation states explicitly when
     the alternative is cheaper in images per success while still falling below 2x.
@@ -809,7 +841,7 @@ def decision_rows(summary: pd.DataFrame) -> list[dict]:
                         f"{ratio:.1f}x" if np.isfinite(ratio) else "undefined ratio"
                     )
                     recommendation = (
-                        f"use {where} under the 2x post-hoc policy heuristic: exact rate "
+                        f"use {where} under the 2x policy heuristic: exact rate "
                         f"{best_alt_prob:.2f} vs retry {reference:.2f} ({ratio_text}); "
                         f"images/success {_ips_text(best_alt_prob, best_alt_seeds)} vs retry "
                         f"{_ips_text(reference, retry_seeds)}"
@@ -818,17 +850,17 @@ def decision_rows(summary: pd.DataFrame) -> list[dict]:
                     recommended = "retry"
                     if not np.isfinite(reference):
                         recommendation = (
-                            "under the 2x post-hoc policy heuristic, keep retry: no retry "
+                            "under the 2x policy heuristic, keep retry: no retry "
                             "reference rate at this N"
                         )
                     elif not np.isfinite(best_alt_prob):
                         recommendation = (
-                            "under the 2x post-hoc policy heuristic, keep retry: the tested "
+                            "under the 2x policy heuristic, keep retry: the tested "
                             "alternatives have no usable exact-rate estimate at this N"
                         )
                     elif reference <= 0 and best_alt_prob <= 0:
                         recommendation = (
-                            "under the 2x post-hoc policy heuristic, keep retry: neither retry "
+                            "under the 2x policy heuristic, keep retry: neither retry "
                             "nor the tested alternatives produced an exact count at this N"
                         )
                     else:
@@ -856,7 +888,7 @@ def decision_rows(summary: pd.DataFrame) -> list[dict]:
                             cost = "images/success are not both defined"
                         ratio_text = f"{ratio:.2f}x" if np.isfinite(ratio) else "undefined ratio"
                         recommendation = (
-                            "under the 2x post-hoc policy heuristic, keep retry: best alternative "
+                            "under the 2x policy heuristic, keep retry: best alternative "
                             f"{where} has exact rate {best_alt_prob:.2f} vs retry {reference:.2f} "
                             f"({ratio_text}, below 2x); {cost}"
                         )
@@ -882,8 +914,8 @@ def decision_rows(summary: pd.DataFrame) -> list[dict]:
                     "recommended": recommended,
                     "recommendation": recommendation,
                     "policy": (
-                        "post-hoc policy heuristic (2x reference exact rate; not specified "
-                        "in the original proposal)"
+                        "policy heuristic (2x reference exact rate), set before the "
+                        "intervention results were analysed; not written in the original proposal"
                     ),
                 }
             )
@@ -1243,6 +1275,7 @@ def build_report(df: pd.DataFrame, summary: pd.DataFrame, contrasts: dict, decis
             "unit": "prompt cluster; reference and treatment share each resample, paired on category x N",
         },
         "reference_cell": dict(REFERENCE),
+        "excluded_cells": [dict(cell) for cell in EXCLUDED_CELLS],
         "counts": {
             "images": int(len(df)),
             "prompts": int(df["prompt_id"].nunique()),
@@ -1253,14 +1286,16 @@ def build_report(df: pd.DataFrame, summary: pd.DataFrame, contrasts: dict, decis
         "reference": {model: reference_block(summary, model) for model in sorted(df["model"].unique())},
         "families": contrasts["families"],
         "effectiveness_rule": (
-            "post-hoc heuristic (not specified in the original proposal): a level is called "
+            "heuristic set before the intervention results were analysed (not written in "
+            "the original proposal): a level is called "
             "effective when the 95% CI of its exact-rate contrast and the 95% CI of its "
             "mean-count contrast both exclude 0; contrasts are exploratory and no "
             "multiplicity correction is applied"
         ),
         "decision_rule": {
             "rule": (
-                f"post-hoc policy heuristic (not specified in the original proposal): a "
+                f"policy heuristic set before the intervention results were analysed (not "
+                f"written in the original proposal): a "
                 f"remedy is recommended only when its empirical success probability is at "
                 f"least {RECOMMEND_FACTOR:g}x the retry reference's; otherwise retry is kept. "
                 "Cells where prompt-side remedies were not run are marked tested=false and "
@@ -1268,8 +1303,8 @@ def build_report(df: pd.DataFrame, summary: pd.DataFrame, contrasts: dict, decis
                 "cost-minimising rule"
             ),
             "factor": RECOMMEND_FACTOR,
-            "factor_is_post_hoc_heuristic": True,
-            "rule_is_post_hoc_heuristic": True,
+            "set_before_results": True,
+            "in_original_proposal": False,
             "tested_cells": tested_cells,
             "untested_cells": untested_cells,
             "rows": decisions,
@@ -1287,8 +1322,8 @@ def build_report(df: pd.DataFrame, summary: pd.DataFrame, contrasts: dict, decis
             "tested_cells listed in decision_rule; every other model x N cell is untested "
             "for prompt-side remedies, where retry is the reference and no alternative "
             "comparison is claimed",
-            "the effectiveness rule and the 2x recommendation factor are post-hoc heuristics "
-            "chosen for this analysis, not specified in the original proposal",
+            "the effectiveness rule and the 2x recommendation factor are heuristics set before "
+            "the intervention results were analysed; neither is written in the original proposal",
             "all contrasts are exploratory; no multiplicity correction is applied across the "
             "7 pooled level contrasts plus their 14 per-N contrasts",
             "decision rows report retry and best-alternative exact rates and images-per-success "
@@ -1300,6 +1335,8 @@ def build_report(df: pd.DataFrame, summary: pd.DataFrame, contrasts: dict, decis
             "so positive means the treatment count is closer to N",
             "success@k is P(at least one exact seed in a random k-subset), averaged over prompts",
             "a contrast with fewer than two paired units reports a null interval",
+            "excluded_cells were dropped before every table, contrast and figure; the "
+            "exclusion was decided after the run",
         ],
     }
 
@@ -1323,7 +1360,8 @@ def write_decision_md(rows: list[dict], out: Path, conf: float, run: Path, n_boo
     The markdown distinguishes cells where prompt-side remedies were actually run from
     cells where retry is only the untested reference, and reports retry and best
     alternative images per success in separate columns.  The 2x gate is described as a
-    post-hoc policy heuristic, not a pre-specified rule, and untested cells never claim
+    policy heuristic set before the results were analysed but not written in the
+    proposal, and untested cells never claim
     retry beat alternatives.
     """
     def _model_display(model: str) -> str:
@@ -1365,13 +1403,14 @@ def write_decision_md(rows: list[dict], out: Path, conf: float, run: Path, n_boo
         f"Generated by `countprobe.analyze_interventions` from `{run}` at confidence "
         f"{conf:g} (bootstrap: {n_boot} resamples, seed {seed}).",
         "",
-        "**Rule (post-hoc policy heuristic; not specified in the original proposal).** A "
+        "**Rule (policy heuristic set before the intervention results were analysed; not "
+        "written in the original proposal).** A "
         "remedy is recommended only when its empirical success probability is at least "
         f"{RECOMMEND_FACTOR:g}x the retry reference's; otherwise `retry` is kept under this "
         "heuristic. The reference is the same prompt again: numeral phrasing, plain scene, no "
-        "layout instruction. The 2x factor was chosen for this analysis after looking at the "
-        "results; it is a policy heuristic, not a cost-minimising rule, so it can keep retry "
-        "even when an alternative has fewer images per success. The table reports retry and "
+        "layout instruction. The 2x factor is a policy heuristic, not a cost-minimising "
+        "rule, so it can keep retry even when an alternative has fewer images per success. "
+        "The table reports retry and "
         "best-alternative images/success separately, and the recommendation states when the "
         "alternative is cheaper.",
         "",
@@ -1486,7 +1525,8 @@ def _print_contrasts(report: dict) -> None:
                 )
     print("-" * len(header))
     print(
-        "effective = post-hoc heuristic (not specified in the original proposal): both the "
+        "effective = heuristic set before the results were analysed (not in the original "
+        "proposal): both the "
         "exact-rate and the mean-count CI exclude 0; contrasts are exploratory (no "
         "multiplicity correction)"
     )
@@ -1529,7 +1569,7 @@ def _print_per_n(report: dict) -> None:
                         f"{'yes' if cell['effective'] else 'no':>9s}"
                     )
     print("-" * len(header))
-    print("effective per N uses the same post-hoc heuristic: both CIs exclude 0")
+    print("effective per N uses the same heuristic: both CIs exclude 0")
 
 
 def _signed_ips(block: dict) -> str:

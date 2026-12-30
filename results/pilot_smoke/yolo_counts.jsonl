@@ -1,2 +1,0 @@
-{"prompt_id": "apple_n2_numeral_plain", "image": "results/pilot_remote/images/sana/apple_n2_numeral_plain_s7141600.png", "model": "sana", "category": "apple", "n": 2, "seed": 7141600, "phrasing": "numeral", "scene": "plain", "pred": {"0.15": 2, "0.25": 2, "0.5": 2}}
-{"prompt_id": "apple_n2_numeral_plain", "image": "results/pilot_remote/images/sana/apple_n2_numeral_plain_s7141601.png", "model": "sana", "category": "apple", "n": 2, "seed": 7141601, "phrasing": "numeral", "scene": "plain", "pred": {"0.15": 2, "0.25": 2, "0.5": 2}}

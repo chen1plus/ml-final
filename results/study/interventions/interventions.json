@@ -1,6 +1,6 @@
 {
   "conf": 0.25,
-  "run": "results/study",
+  "run": "results\\study",
   "bootstrap": {
     "n_boot": 2000,
     "seed": 0,
@@ -12,9 +12,16 @@
     "scene": "plain",
     "layout": "none"
   },
+  "excluded_cells": [
+    {
+      "category": "car",
+      "scene": "realistic",
+      "reason": "the prompt asks for other cars in the background, so the car count cannot be matched to the requested N"
+    }
+  ],
   "counts": {
-    "images": 3360,
-    "prompts": 210,
+    "images": 3344,
+    "prompts": 208,
     "models": [
       "flux",
       "sd15",
@@ -829,44 +836,44 @@
               "level": "cluttered"
             },
             "realistic": {
-              "units": 20,
+              "units": 18,
               "units_by_n": {
-                "4": 10,
-                "8": 10
+                "4": 9,
+                "8": 9
               },
               "images": {
-                "treatment": 160,
+                "treatment": 144,
                 "reference": 1120
               },
               "paired_images": {
-                "treatment": 160,
-                "reference": 320
+                "treatment": 144,
+                "reference": 288
               },
               "exact_rate": {
-                "treatment": 0.20625,
-                "reference": 0.196875,
-                "difference": 0.009375,
-                "lo": -0.075078,
-                "hi": 0.096875,
+                "treatment": 0.180556,
+                "reference": 0.204861,
+                "difference": -0.024306,
+                "lo": -0.104167,
+                "hi": 0.055642,
                 "excludes_zero": false
               },
               "mean_count": {
-                "treatment": 5.24375,
-                "reference": 6.153125,
-                "difference": -0.909375,
-                "lo": -2.490703,
-                "hi": 0.409609,
+                "treatment": 5.145833,
+                "reference": 6.4375,
+                "difference": -1.291667,
+                "lo": -2.94809,
+                "hi": 0.048611,
                 "excludes_zero": false
               },
               "images_per_success": {
-                "treatment": 4.848485,
-                "reference": 5.079365,
-                "difference": -0.23088,
-                "lo": -2.386072,
-                "hi": 2.851153,
+                "treatment": 5.538462,
+                "reference": 4.881356,
+                "difference": 0.657106,
+                "lo": -1.523154,
+                "hi": 4.887303,
                 "excludes_zero": false
               },
-              "mean_abs_error_change": 0.021875,
+              "mean_abs_error_change": -0.166667,
               "effective": false,
               "effective_by_n": {
                 "4": false,
@@ -875,57 +882,57 @@
               "direction": "inconclusive",
               "per_n": {
                 "4": {
-                  "units": 10,
+                  "units": 9,
                   "exact_rate": {
-                    "treatment": 0.2875,
-                    "reference": 0.3,
-                    "difference": -0.0125,
-                    "lo": -0.13125,
-                    "hi": 0.13125,
+                    "treatment": 0.25,
+                    "reference": 0.3125,
+                    "difference": -0.0625,
+                    "lo": -0.166667,
+                    "hi": 0.0625,
                     "excludes_zero": false
                   },
                   "mean_count": {
                     "treatment": 4.0,
-                    "reference": 3.81875,
-                    "difference": 0.18125,
-                    "lo": -0.606406,
-                    "hi": 1.050156,
+                    "reference": 3.9375,
+                    "difference": 0.0625,
+                    "lo": -0.777778,
+                    "hi": 1.006944,
                     "excludes_zero": false
                   },
                   "images_per_success": {
-                    "treatment": 3.478261,
-                    "reference": 3.333333,
-                    "difference": 0.144928,
-                    "lo": -1.161537,
-                    "hi": 3.551797,
+                    "treatment": 4.0,
+                    "reference": 3.2,
+                    "difference": 0.8,
+                    "lo": -0.393187,
+                    "hi": 5.653066,
                     "excludes_zero": false
                   },
                   "effective": false
                 },
                 "8": {
-                  "units": 10,
+                  "units": 9,
                   "exact_rate": {
-                    "treatment": 0.125,
-                    "reference": 0.09375,
-                    "difference": 0.03125,
-                    "lo": -0.075,
-                    "hi": 0.1375,
+                    "treatment": 0.111111,
+                    "reference": 0.097222,
+                    "difference": 0.013889,
+                    "lo": -0.097222,
+                    "hi": 0.125,
                     "excludes_zero": false
                   },
                   "mean_count": {
-                    "treatment": 6.4875,
-                    "reference": 8.4875,
-                    "difference": -2.0,
-                    "lo": -4.869063,
-                    "hi": 0.437656,
-                    "excludes_zero": false
+                    "treatment": 6.291667,
+                    "reference": 8.9375,
+                    "difference": -2.645833,
+                    "lo": -5.695139,
+                    "hi": -0.263368,
+                    "excludes_zero": true
                   },
                   "images_per_success": {
-                    "treatment": 8.0,
-                    "reference": 10.666667,
-                    "difference": -2.666667,
-                    "lo": -14.666667,
-                    "hi": 10.590196,
+                    "treatment": 9.0,
+                    "reference": 10.285714,
+                    "difference": -1.285714,
+                    "lo": -15.001648,
+                    "hi": 18.0,
                     "excludes_zero": false
                   },
                   "effective": false
@@ -970,16 +977,16 @@
                 "treatment": 7.09375,
                 "reference": 6.153125,
                 "difference": 0.940625,
-                "lo": -0.166016,
-                "hi": 2.000234,
+                "lo": -0.181328,
+                "hi": 2.009375,
                 "excludes_zero": false
               },
               "images_per_success": {
                 "treatment": 6.956522,
                 "reference": 5.079365,
                 "difference": 1.877157,
-                "lo": -0.380968,
-                "hi": 11.117778,
+                "lo": -0.382028,
+                "hi": 10.07619,
                 "excludes_zero": false
               },
               "mean_abs_error_change": -1.465625,
@@ -996,7 +1003,7 @@
                     "treatment": 0.275,
                     "reference": 0.3,
                     "difference": -0.025,
-                    "lo": -0.125,
+                    "lo": -0.118906,
                     "hi": 0.0875,
                     "excludes_zero": false
                   },
@@ -1004,16 +1011,16 @@
                     "treatment": 5.7125,
                     "reference": 3.81875,
                     "difference": 1.89375,
-                    "lo": 0.3875,
-                    "hi": 3.625156,
+                    "lo": 0.430625,
+                    "hi": 3.60625,
                     "excludes_zero": true
                   },
                   "images_per_success": {
                     "treatment": 3.636364,
                     "reference": 3.333333,
                     "difference": 0.30303,
-                    "lo": -0.825516,
-                    "hi": 2.828283,
+                    "lo": -0.800801,
+                    "hi": 2.749591,
                     "excludes_zero": false
                   },
                   "effective": false
@@ -1032,15 +1039,15 @@
                     "treatment": 8.475,
                     "reference": 8.4875,
                     "difference": -0.0125,
-                    "lo": -1.275156,
-                    "hi": 1.05,
+                    "lo": -1.294062,
+                    "hi": 1.01875,
                     "excludes_zero": false
                   },
                   "images_per_success": {
                     "treatment": 80.0,
                     "reference": 10.666667,
                     "difference": 69.333333,
-                    "lo": 10.666667,
+                    "lo": 10.0,
                     "hi": 73.043478,
                     "excludes_zero": true
                   },
@@ -1057,12 +1064,12 @@
       "effective_any": false
     }
   },
-  "effectiveness_rule": "post-hoc heuristic (not specified in the original proposal): a level is called effective when the 95% CI of its exact-rate contrast and the 95% CI of its mean-count contrast both exclude 0; contrasts are exploratory and no multiplicity correction is applied",
+  "effectiveness_rule": "heuristic set before the intervention results were analysed (not written in the original proposal): a level is called effective when the 95% CI of its exact-rate contrast and the 95% CI of its mean-count contrast both exclude 0; contrasts are exploratory and no multiplicity correction is applied",
   "decision_rule": {
-    "rule": "post-hoc policy heuristic (not specified in the original proposal): a remedy is recommended only when its empirical success probability is at least 2x the retry reference's; otherwise retry is kept. Cells where prompt-side remedies were not run are marked tested=false and retry is the reference; the 2x factor is a policy heuristic, not a cost-minimising rule",
+    "rule": "policy heuristic set before the intervention results were analysed (not written in the original proposal): a remedy is recommended only when its empirical success probability is at least 2x the retry reference's; otherwise retry is kept. Cells where prompt-side remedies were not run are marked tested=false and retry is the reference; the 2x factor is a policy heuristic, not a cost-minimising rule",
     "factor": 2.0,
-    "factor_is_post_hoc_heuristic": true,
-    "rule_is_post_hoc_heuristic": true,
+    "set_before_results": true,
+    "in_original_proposal": false,
     "tested_cells": [
       {
         "model": "sd15",
@@ -1200,7 +1207,7 @@
         "cheapest_images_per_success": 1.311475,
         "recommended": "retry",
         "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.76 per image, 1.3 images/success)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
         "model": "flux",
@@ -1250,7 +1257,7 @@
         "cheapest_images_per_success": 1.818182,
         "recommended": "retry",
         "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.55 per image, 1.8 images/success)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
         "model": "flux",
@@ -1300,7 +1307,7 @@
         "cheapest_images_per_success": 2.105263,
         "recommended": "retry",
         "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.47 per image, 2.1 images/success)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
         "model": "flux",
@@ -1350,7 +1357,7 @@
         "cheapest_images_per_success": 2.580645,
         "recommended": "retry",
         "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.39 per image, 2.6 images/success)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
         "model": "flux",
@@ -1400,7 +1407,7 @@
         "cheapest_images_per_success": 4.0,
         "recommended": "retry",
         "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.25 per image, 4.0 images/success)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
         "model": "flux",
@@ -1450,7 +1457,7 @@
         "cheapest_images_per_success": 5.0,
         "recommended": "retry",
         "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.20 per image, 5.0 images/success)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
         "model": "flux",
@@ -1500,7 +1507,7 @@
         "cheapest_images_per_success": 4.210526,
         "recommended": "retry",
         "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.24 per image, 4.2 images/success)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
         "model": "sd15",
@@ -1550,7 +1557,7 @@
         "cheapest_images_per_success": 1.632653,
         "recommended": "retry",
         "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.61 per image, 1.6 images/success)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
         "model": "sd15",
@@ -1600,7 +1607,7 @@
         "cheapest_images_per_success": 2.622951,
         "recommended": "retry",
         "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.38 per image, 2.6 images/success)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
         "model": "sd15",
@@ -1653,8 +1660,8 @@
         "cheapest_prob": 0.3125,
         "cheapest_images_per_success": 3.2,
         "recommended": "retry",
-        "recommendation": "under the 2x post-hoc policy heuristic, keep retry: best alternative change scene (cluttered) has exact rate 0.31 vs retry 0.30 (1.04x, below 2x); best alternative is cheaper in images/success (3.2 vs 3.3)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "recommendation": "under the 2x policy heuristic, keep retry: best alternative change scene (cluttered) has exact rate 0.31 vs retry 0.30 (1.04x, below 2x); best alternative is cheaper in images/success (3.2 vs 3.3)",
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
         "model": "sd15",
@@ -1704,7 +1711,7 @@
         "cheapest_images_per_success": 4.102564,
         "recommended": "retry",
         "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.24 per image, 4.1 images/success)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
         "model": "sd15",
@@ -1754,7 +1761,7 @@
         "cheapest_images_per_success": 6.153846,
         "recommended": "retry",
         "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.16 per image, 6.2 images/success)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
         "model": "sd15",
@@ -1782,9 +1789,9 @@
           },
           "change scene": {
             "level": "realistic",
-            "prob": 0.125,
+            "prob": 0.111111,
             "seeds_per_prompt": 8.0,
-            "images": 80,
+            "images": 72,
             "tested": true
           },
           "layout": {
@@ -1807,8 +1814,8 @@
         "cheapest_prob": 0.125,
         "cheapest_images_per_success": 8.0,
         "recommended": "retry",
-        "recommendation": "under the 2x post-hoc policy heuristic, keep retry: best alternative rephrase (word) has exact rate 0.12 vs retry 0.09 (1.33x, below 2x); best alternative is cheaper in images/success (8.0 vs 10.7)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "recommendation": "under the 2x policy heuristic, keep retry: best alternative rephrase (word) has exact rate 0.12 vs retry 0.09 (1.33x, below 2x); best alternative is cheaper in images/success (8.0 vs 10.7)",
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
         "model": "sd15",
@@ -1858,7 +1865,7 @@
         "cheapest_images_per_success": 11.428571,
         "recommended": "retry",
         "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.09 per image, 11.4 images/success)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
         "model": "sdxl",
@@ -1908,7 +1915,7 @@
         "cheapest_images_per_success": 1.355932,
         "recommended": "retry",
         "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.74 per image, 1.4 images/success)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
         "model": "sdxl",
@@ -1958,7 +1965,7 @@
         "cheapest_images_per_success": 2.105263,
         "recommended": "retry",
         "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.47 per image, 2.1 images/success)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
         "model": "sdxl",
@@ -2008,7 +2015,7 @@
         "cheapest_images_per_success": 2.758621,
         "recommended": "retry",
         "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.36 per image, 2.8 images/success)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
         "model": "sdxl",
@@ -2058,7 +2065,7 @@
         "cheapest_images_per_success": 5.0,
         "recommended": "retry",
         "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.20 per image, 5.0 images/success)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
         "model": "sdxl",
@@ -2108,7 +2115,7 @@
         "cheapest_images_per_success": 6.153846,
         "recommended": "retry",
         "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.16 per image, 6.2 images/success)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
         "model": "sdxl",
@@ -2158,7 +2165,7 @@
         "cheapest_images_per_success": 7.272727,
         "recommended": "retry",
         "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.14 per image, 7.3 images/success)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
         "model": "sdxl",
@@ -2208,7 +2215,7 @@
         "cheapest_images_per_success": 8.0,
         "recommended": "retry",
         "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.12 per image, 8.0 images/success)",
-        "policy": "post-hoc policy heuristic (2x reference exact rate; not specified in the original proposal)"
+        "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       }
     ]
   },
@@ -2222,13 +2229,14 @@
     "reference cell = numeral phrasing + plain scene + no layout, k = 16 seeds",
     "intervention cells carry k = 8 seeds, so success probabilities are per image",
     "prompt-side interventions (phrasing / scene / layout) were run only on the tested_cells listed in decision_rule; every other model x N cell is untested for prompt-side remedies, where retry is the reference and no alternative comparison is claimed",
-    "the effectiveness rule and the 2x recommendation factor are post-hoc heuristics chosen for this analysis, not specified in the original proposal",
+    "the effectiveness rule and the 2x recommendation factor are heuristics set before the intervention results were analysed; neither is written in the original proposal",
     "all contrasts are exploratory; no multiplicity correction is applied across the 7 pooled level contrasts plus their 14 per-N contrasts",
     "decision rows report retry and best-alternative exact rates and images-per-success separately; under the 2x heuristic retry can be kept even when the alternative is cheaper in images per success",
     "images_per_success is 1/exact_rate and is null when exact_rate == 0",
     "images_per_success contrasts are treatment minus reference, so negative is cheaper",
     "mean_abs_error_change is the reference's mean |counted - N| minus the treatment's, so positive means the treatment count is closer to N",
     "success@k is P(at least one exact seed in a random k-subset), averaged over prompts",
-    "a contrast with fewer than two paired units reports a null interval"
+    "a contrast with fewer than two paired units reports a null interval",
+    "excluded_cells were dropped before every table, contrast and figure; the exclusion was decided after the run"
   ]
 }

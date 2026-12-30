@@ -1,8 +1,0 @@
-image_id,image,prompt_id,model,n,category,seed,phrasing,scene,layout
-12,results/study/images/sdxl/umbrella_n10_numeral_plain_s2998300.png,umbrella_n10_numeral_plain,sdxl,10,umbrella,2998300,numeral,plain,none
-35,results/study/images/sdxl/dog_n10_numeral_plain_s474001.png,dog_n10_numeral_plain,sdxl,10,dog,474001,numeral,plain,none
-94,results/study/images/sdxl/cat_n10_numeral_plain_s2168802.png,cat_n10_numeral_plain,sdxl,10,cat,2168802,numeral,plain,none
-117,results/study/images/sdxl/cat_n10_numeral_plain_s2168801.png,cat_n10_numeral_plain,sdxl,10,cat,2168801,numeral,plain,none
-138,results/study/images/sdxl/dog_n10_numeral_plain_s474002.png,dog_n10_numeral_plain,sdxl,10,dog,474002,numeral,plain,none
-165,results/study/images/sdxl/cat_n10_numeral_plain_s2168800.png,cat_n10_numeral_plain,sdxl,10,cat,2168800,numeral,plain,none
-184,results/study/images/sdxl/umbrella_n10_numeral_plain_s2998301.png,umbrella_n10_numeral_plain,sdxl,10,umbrella,2998301,numeral,plain,none

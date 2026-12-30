@@ -429,6 +429,32 @@ _JS = r"""(function () {
   var prev = document.getElementById("prev");
   var next = document.getElementById("next");
   var current = 0;
+  // Progress is kept in this browser's localStorage, keyed by the sheet's path, so a
+  // closed tab or a reload loses nothing.  Only image ids and counts are stored.
+  var STORE = "countprobe-labels:" + location.pathname;
+
+  function save() {
+    try {
+      var counts = {};
+      cards.forEach(function (card) {
+        var v = card.querySelector("input.hc").value.trim();
+        if (v !== "") counts[card.dataset.imageId] = v;
+      });
+      localStorage.setItem(STORE, JSON.stringify({ annotator: box.value, counts: counts }));
+    } catch (e) { /* storage unavailable: the sheet still works, without autosave */ }
+  }
+
+  function restore() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(STORE) || "null");
+      if (!saved) return;
+      if (saved.annotator) box.value = saved.annotator;
+      cards.forEach(function (card) {
+        var v = saved.counts && saved.counts[card.dataset.imageId];
+        if (v != null) card.querySelector("input.hc").value = v;
+      });
+    } catch (e) { /* ignore a corrupt or missing entry */ }
+  }
 
   function counted(card) {
     var el = card.querySelector("input.hc");
@@ -491,8 +517,9 @@ _JS = r"""(function () {
   }
 
   cards.forEach(function (card) {
-    card.querySelector("input.hc").addEventListener("input", refresh);
+    card.querySelector("input.hc").addEventListener("input", function () { refresh(); save(); });
   });
+  box.addEventListener("input", save);
   document.getElementById("csv").addEventListener("click", download);
   prev.addEventListener("click", function () { show(current - 1); });
   next.addEventListener("click", function () { show(current + 1); });
@@ -512,6 +539,7 @@ _JS = r"""(function () {
     input.select();
   });
 
+  restore();
   refresh();
   show(0);
 })();
@@ -544,7 +572,10 @@ $css</style>
 $pages</main>
 <footer>
   Count the objects of the category shown in each image (0 if there are none),
-  then press Download CSV. This sheet is blind: cards show only an opaque image ID
+  then press Download CSV. Count distinct visible instances of that category; a
+  partly hidden or frame-cut instance counts if it is identifiable, and a cut fruit
+  counts once per visible piece. Progress is saved in this browser automatically.
+  This sheet is blind: cards show only an opaque image ID
   and the category. Everything runs locally; the page needs no network.
   CSV columns: <code>$columns</code>.
 </footer>

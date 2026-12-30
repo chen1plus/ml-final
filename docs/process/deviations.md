@@ -1,6 +1,6 @@
 # Deviations from the proposal, and why
 
-The proposal (`docs/proposal.md`) is kept unchanged as the record of what we promised.
+The proposal (`docs/process/proposal.md`) is kept unchanged as the record of what we promised.
 This file records every place where the finished project departs from it, so that the
 report's numbers can be read against the right expectations. Each entry says what was
 planned, what was done, and whether it weakens a claim.
@@ -155,7 +155,7 @@ main-arm subset, not all headlines under two judges.
   (SDXL); audit judge-minus-reference accuracy slope difference +0.0044 [-0.0083, 0.0179]
   (includes 0); response-curve label-minus-detector difference +0.165 [-0.068, 0.434]
   (SD1.5) and +0.155 [-0.006, 0.374] (SDXL), both including 0; casual phrasing meets the
-  post-hoc joint effectiveness heuristic at this threshold only.
+  joint effectiveness heuristic at this threshold only.
 - **Conf 0.25 (primary):** reliability slopes 0.89 [0.70, 1.10] and 1.28 [1.06, 1.53];
   audit accuracy slope difference +0.0009 [-0.0129, 0.0163] (includes 0); response-curve
   label-minus-detector difference +0.315 [0.027, 0.684] (SD1.5) and +0.278 [0.061, 0.584]
@@ -172,7 +172,7 @@ the sensitivity run now bounds the choice.
 three thresholds. The response-curve distortion (reference-label slopes steeper than
 detector slopes) is robust at 0.25 and 0.5 but **not at 0.15**, where the paired
 label-minus-detector interval includes 0. Intervention effectiveness is not robust:
-casual phrasing meets the post-hoc joint rule at 0.15 but not at 0.25 or 0.5. Causal
+casual phrasing meets the joint rule at 0.15 but not at 0.25 or 0.5. Causal
 wording should reflect that 0.25 is the primary threshold chosen for this analysis; it
 must not be called pre-registered. A single detector is still used, and the
 audit labels come from a single human annotator.
@@ -195,8 +195,8 @@ one annotator, with the earlier AI labels kept for comparison and the proposal's
 two-annotator criterion recorded as partly met (D2); the sample composition
 corrected to main-only, 200 per model, deterministic lowest seeds, not
 correctness-enriched (D3); RQ4 restricted to SD1.5 at N = 4/8 and marked exploratory
-(D8); the 2x decision rule and joint effectiveness rule marked post-hoc heuristics with
-untested cells labelled (D10); analysis-plan substitutions and omitted deliverables
+(D8); the 2x decision rule and joint effectiveness rule marked as heuristics not written in the
+proposal, with untested cells labelled (D10); analysis-plan substitutions and omitted deliverables
 recorded (D7); reproduction commands, blind labeling tooling, paired label assembly,
 requirements pins and tests updated. All temporary placeholder statuses were removed.
 
@@ -219,7 +219,7 @@ share is reported, but no per-prompt entropy is computed. (3) There is no
 reachable-versus-unreachable success@k split; overall sampled-k and the held-out split
 are reported (D9). (4) There are no intercept or slope treatment contrasts; RQ4 contrasts
 are pooled and per-N differences in exact rate and mean count (D8). (5) The decision rule
-is a post-hoc 2x heuristic rather than an estimated k0 (D10). (6) No instance-level error
+is a 2x heuristic rather than an estimated k0 (D10). (6) No instance-level error
 anatomy was done; the human labels are main-arm only. (7) Only the main-arm audit subset
 has human labels; the headline full-bank results are detector-only.
 
@@ -252,13 +252,13 @@ intercept, the slope, or neither. The proposal and the proposal talk named the l
 **Done:** the phrasing (4 extra templates), scene (2 extra levels) and layout (single row)
 arms were generated and judged for **SD1.5 only**, and only at **N in {4, 8}**; SDXL has
 the main arm only. The layout arm uses "arranged in a single row" instead of a
-grid, so **no grid prompt was tested**; the single-row result (section 5 of the report)
+grid, so **no grid prompt was tested**; the single-row result (section 6 of the report)
 says nothing about whether a grid helps, and the final decision rule therefore offers
 retry or a scene/phrasing change, not a grid. All intervention outcomes use YOLO counts. `countprobe/analyze_interventions.py`
 computes pooled and per-N paired contrasts in exact rate, mean count and images per
 success against the numeral/plain/no-layout reference cell, paired on category x N with
-a 95% prompt-cluster bootstrap. The effectiveness rule is a **post-hoc heuristic** chosen
-for this analysis (a level is "effective" only when both the exact-rate and mean-count
+a 95% prompt-cluster bootstrap. The effectiveness rule is a heuristic set before the intervention
+results were analysed but not written in the proposal (a level is "effective" only when both the exact-rate and mean-count
 intervals exclude 0); all contrasts are exploratory, with no multiplicity correction.
 The tested cells are SD1.5 at N = 4 and N = 8; SD1.5 at N = 2, 3, 5, 6, 10 and every SDXL
 cell are marked `tested=false` / `not tested` in `decision_rule.md` and
@@ -315,15 +315,20 @@ Reachability is detector-only; the main-arm human label subset does not validate
 k0 and expected cost per success, recommending resampling within k0 and restructuring
 otherwise.
 
-**Done:** the decision table uses a **post-hoc 2x policy heuristic** (not specified in the
-proposal and not pre-registered): a remedy is recommended only when its empirical success
-probability is at least 2x the retry reference's; otherwise retry is kept. The 2x factor
-was chosen after looking at the results and is not a cost-minimising rule. The joint
-effectiveness rule (exact-rate and mean-count 95% intervals both exclude 0) is likewise a
-post-hoc heuristic. Untested cells are marked `tested=false` / `not tested`; retry is the
+**Done:** the decision table uses a **2x policy heuristic**, set before the intervention
+results were analysed but not written in the proposal (so it is not pre-registered): a
+remedy is recommended only when its empirical success probability is at least 2x the
+retry reference's; otherwise retry is kept. The 2x factor is not a cost-minimising rule.
+The joint effectiveness rule (exact-rate and mean-count 95% intervals both exclude 0) was
+set at the same time. Both rules are in `countprobe/analyze_interventions.py` from commit
+`4538e06` (2026-12-03 02:15), before the first intervention results were written
+(`f175054`, 06:46 the same day). A revision on 2026-12-15 had labelled them post-hoc; on
+2026-12-30 the team confirmed they were set before the results and the wording was
+corrected. Untested cells are marked `tested=false` / `not tested`; retry is the
 reference there and no alternative comparison is claimed. At the primary threshold 0.25
 on SD1.5, the tested costs are: N = 4 retry 0.300 exact / 3.3 images per success against
-cluttered 0.3125 / 3.2; N = 8 retry 0.09375 / 10.7 against word or realistic 0.125 / 8.0.
+cluttered 0.3125 / 3.2; N = 8 retry 0.09375 / 10.7 against word 0.125 / 8.0 (realistic also
+reached 0.125 before the car realistic cell was excluded; without it, 0.111).
 In both cells the alternative is slightly cheaper in images/success but below 2x, so the
 heuristic keeps retry. **Retry is not free**, and "keep retry" is a statement about this
 heuristic, not a claim that retrying dominates on cost. The stopping heuristic uses the
@@ -334,7 +339,17 @@ upper bound on its per-seed success probability (31.2% for 0/8).
 heuristic makes the recommendation explicit and auditable, and the results did not
 support a universal prompt-side remedy.
 
-**What it costs:** the 2x factor is arbitrary and post-hoc and can keep retry when an
+**What it costs:** the 2x factor is arbitrary, not in the proposal, and can keep retry when an
 alternative has fewer images per success; no k0 is estimated and no cost-minimising
 optimisation is performed. The rule covers only the tested SD1.5 cells at N = 4 and 8;
 no claim is made for untested model x N cells.
+
+## Car realistic-scene cell excluded (decided after the run)
+
+The car realistic scene reads "parked on a street with buildings and other cars in the
+background". The prompt itself asks for other cars, so a count of cars cannot be matched
+to the requested N. `countprobe/analyze_interventions.py` drops this cell (8 images per N)
+before every table, contrast and figure (`EXCLUDED_CELLS`, recorded in
+`interventions.json`). With the cell included, the realistic-scene exact-rate difference
+at N = 8 was +0.031 [-0.075, +0.138]; without it, +0.014 [-0.097, +0.125]. No conclusion
+of the report changes.

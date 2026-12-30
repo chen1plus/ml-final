@@ -17,7 +17,7 @@ has the same direction and an indistinguishable slope under the human labels
 detector-dependent (human-label slopes 1.24/1.52 against detector subset slopes
 0.93/1.24 and full main-arm 0.89/1.28). The intervention arms show that prompt wording and
 scene move the mean count, but no level robustly raises the exact rate and no pooled or
-per-N cell meets the post-hoc joint effectiveness rule at the primary threshold 0.25.
+per-N cell meets the joint effectiveness rule at the primary threshold 0.25.
 The sections below describe the design and the corrected evidence.
 
 The reference labels are 400 human counts from a single annotator blind to N. There is
@@ -59,7 +59,7 @@ occluded, or are malformed, and where a detector can merge two touching apples i
 box or drop a small one. A downward slope in `E[k̂ | N]` would then have two explanations,
 the generator ignoring the number and the detector under-counting larger piles, and the
 proposal as written cannot tell them apart. The original plan did contain 400 human labels
-and did promise kappa and "judge bias by N and clutter" (`docs/proposal.md`, section 2.3),
+and did promise kappa and "judge bias by N and clutter" (`docs/process/proposal.md`, section 2.3),
 but that is not yet the part the comment asks for: agreement reported per count with
 intervals, and the headline N-trend re-measured on a reference that is not the detector,
 so that a high-count conclusion can be shown to survive the instrument. One kappa plus a
@@ -220,7 +220,7 @@ is the same (agreement 0.50, N = 10 reference means 11.69/14.62). The primary th
 reported analyses but was not pre-registered.
 
 **Report section.** "Detector audit and sensitivity" (it expands section 2.3 of
-`docs/proposal.md` and reports item 5 of the expected results list).
+`docs/process/proposal.md` and reports item 5 of the expected results list).
 
 ### (c) What this does not settle
 
@@ -301,7 +301,7 @@ generated once, with the larger seed budget. That gives **2,240 unique images fo
 across all four arms**, plus **560 images for SDXL on the main arm only (k = 8)**, for
 **2,800 images in total**. The SDXL intervention arms were not generated, so the total
 stays 2,800 rather than the full both-models four-arm grid (D1/D8 in
-`docs/deviations.md`).
+`docs/process/deviations.md`).
 
 **Code.**
 
@@ -328,8 +328,8 @@ stays 2,800 rather than the full both-models four-arm grid (D1/D8 in
 - `countprobe/analyze_interventions.py`: paired contrasts (pooled and per N in {4, 8})
   on exact rate, mean count and images per success, against the numeral/plain/no-layout
   reference cell, paired on category × N with a 95% prompt-cluster bootstrap. The joint
-  effectiveness rule and the 2x decision rule are post-hoc heuristics, not pre-registered;
-  untested cells are marked `tested=false` / `not tested`. A run with `--conf 0.15` or
+  effectiveness rule and the 2x decision rule were set before the intervention results were
+  analysed but are not in the proposal; untested cells are marked `tested=false` / `not tested`. A run with `--conf 0.15` or
   `0.5` (or `scripts/threshold_sensitivity.py`) re-estimates the same contrasts.
 
 **Analysis run.** The pipeline is complete; the intervention arms have been generated and
@@ -346,7 +346,7 @@ ICC and stable-wrong-mode share.
 
 **What the intervention arms found.** All contrasts are exploratory (no multiplicity
 correction), cover **SD1.5 at N = 4 and N = 8 only**, and use YOLO counts. At the primary
-threshold 0.25, **no pooled level and no per-N cell meets the post-hoc joint effectiveness
+threshold 0.25, **no pooled level and no per-N cell meets the joint effectiveness
 rule** (both the exact-rate and mean-count 95% intervals exclude 0). Individual contrasts
 still show what the prompts move: "exactly N" raises the mean count (pooled +1.40
 [0.49, 2.42]; +1.8 objects at N = 8 [0.02, 3.67]) while exact rate is unchanged; a
@@ -354,7 +354,7 @@ cluttered scene lowers the mean count (pooled -1.37 [-2.47, -0.43]; -2.6 at N = 
 [-4.52, -1.14]); casual phrasing lowers the N = 4 exact rate by about 10 percentage points
 [-17, -2.5]; and the row hint lowers the N = 8 exact rate by about 8 points [-15, -2.5].
 Casual phrasing meets the joint heuristic at 0.15 (pooled and at N = 8) but not at 0.25 or
-0.5, so it is not robust. Under the post-hoc 2x decision rule, no prompt-side remedy is
+0.5, so it is not robust. Under the 2x decision rule, no prompt-side remedy is
 recommended over retrying; alternatives can be slightly cheaper per success — N = 4 retry
 0.300 exact / 3.3 images vs cluttered 0.3125 / 3.2; N = 8 retry 0.09375 / 10.7 vs word or
 realistic 0.125 / 8.0 — but are below 2x, so the heuristic keeps retry. "Keep retry" does
@@ -365,13 +365,13 @@ every SDXL cell) were not tested and are marked as such in `decision_rule.md`.
 
 - `results/study/interventions/interventions.json`: paired contrasts for phrasing, scene
   and layout (pooled and per N = 4, 8) on exact rate, mean count and images per success,
-  with intervals, plus the post-hoc effectiveness verdicts and the 2x decision rows with
+  with intervals, plus the effectiveness verdicts and the 2x decision rows with
   tested/untested flags.
 - `results/study/interventions/interventions_by_arm.csv`: per model × arm level × N
   summaries (mean count, exact/over/under rates, between/within-prompt spread, images per
   success, success@4/success@8).
 - `results/study/interventions/decision_rule.md`: the generated remedy table and the
-  explicit post-hoc policy rule, marking untested cells and showing retry and best
+  explicit policy rule, marking untested cells and showing retry and best
   alternative costs separately.
 - Figures: `interventions_exact_rate.png`, `interventions_mean_count.png`,
   `scene_effect.png` and `cost_of_remedies.png`.
@@ -379,7 +379,7 @@ every SDXL cell) were not tested and are marked as such in `decision_rule.md`.
   0.25 and 0.5.
 
 **Report section.** "Prompt and scene coverage" (it extends section 2.2 of
-`docs/proposal.md` and feeds RQ4 and the decision rule).
+`docs/process/proposal.md` and feeds RQ4 and the decision rule).
 
 ### (c) What this does not settle
 
@@ -404,9 +404,9 @@ every SDXL cell) were not tested and are marked as such in `decision_rule.md`.
   reachability; with no second annotator the proposal's two-annotator/kappa >= 0.6/
   adjudication criterion is only partly met.
 - The effectiveness verdict is not robust to the detector threshold: casual phrasing
-  meets the post-hoc joint heuristic at 0.15 but not at 0.25 or 0.5, and no level meets
-  it at 0.25. The joint effectiveness rule and the 2x decision rule are post-hoc
-  heuristics, not pre-registered, and all contrasts are exploratory without multiplicity
+  meets the joint heuristic at 0.15 but not at 0.25 or 0.5, and no level meets
+  it at 0.25. The joint effectiveness rule and the 2x decision rule were set before
+  the intervention results were analysed but are not in the proposal, and all contrasts are exploratory without multiplicity
   correction.
 - The categories remain the ten COCO classes that the detector can count
   (`countprobe/prompts.py:CATEGORIES`), prompts are English only, and the models are the
@@ -420,12 +420,13 @@ every SDXL cell) were not tested and are marked as such in `decision_rule.md`.
 | Comment | Experiment arm | Code | Deliverable (figure / table) | Report section (working title) |
 |---|---|---|---|---|
 | TA-1 | Human-label audit sample (main arm only): 400 images, 200 per model, 28-29 per N per model, deterministic lowest 2-3 seeds per prompt; one human annotator blind to N (earlier AI labels kept for comparison) | `scripts/make_label_sample.py`, `scripts/make_label_sheets.py`, `scripts/make_blind_sheets.py`, `scripts/compare_annotators.py`, `countprobe/label_tool.py` (blind sheet), `countprobe/audit.py` (agreement, response curve, sensitivity), `scripts/threshold_sensitivity.py`, against `countprobe/judges.py` and `countprobe/analyze_reliability.py` | Fig. detector vs human exact rate and signed bias vs N, plus agreement; Table per count of agreement, bias, MAE, kappa, weighted kappa; response-curve comparison; sensitivity verdict and threshold sensitivity appendix | Detector audit and sensitivity |
-| TA-2 | `phrasing` (4 extra templates, N in {4, 8}), `scene` (2 extra levels, N in {4, 8}) and `layout` (single row, N in {4, 8}) arms, k = 8, SD1.5 only, against the numeral/plain/no-layout k = 16 reference | `countprobe/prompts.py` (`PHRASINGS`, `SCENES`, `REAL_LOCATIONS`, `prompt_text`), `countprobe/design.py`, `countprobe/analyze_interventions.py` | Fig. response curves by phrasing and scene; Table paired contrasts (pooled and N = 4, 8) on exact rate and mean count; Table images per success per remedy with the post-hoc 2x decision rule | Prompt and scene coverage |
+| TA-2 | `phrasing` (4 extra templates, N in {4, 8}), `scene` (2 extra levels, N in {4, 8}) and `layout` (single row, N in {4, 8}) arms, k = 8, SD1.5 only, against the numeral/plain/no-layout k = 16 reference | `countprobe/prompts.py` (`PHRASINGS`, `SCENES`, `REAL_LOCATIONS`, `prompt_text`), `countprobe/design.py`, `countprobe/analyze_interventions.py` | Fig. response curves by phrasing and scene; Table paired contrasts (pooled and N = 4, 8) on exact rate and mean count; Table images per success per remedy with the 2x decision rule | Prompt and scene coverage |
 
 Both rows feed the same closing deliverable, the decision rule (retry, rephrase, change the
 scene, or use a layout), because both comments are asking whether the recommendation is
 robust rather than only whether the headline number is. The joint effectiveness rule and
-the 2x decision rule are post-hoc heuristics, not pre-registered, and RQ4 is measured on
+the 2x decision rule were set before the intervention results were analysed but are not
+in the proposal, and RQ4 is measured on
 SD1.5 at N = 4/8 only.
 
 ---

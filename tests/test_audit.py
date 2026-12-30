@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import math
 import sys
 import tempfile
@@ -325,7 +327,7 @@ class DecisionRuleTests(unittest.TestCase):
         self.assertAlmostEqual(row4["retry_images_per_success"], 1.0 / 0.30, places=9)
         self.assertAlmostEqual(row4["best_alternative_images_per_success"], 1.0 / 0.3125, places=9)
         self.assertEqual(row4["recommended"], "retry")
-        self.assertIn("under the 2x post-hoc policy heuristic", row4["recommendation"])
+        self.assertIn("under the 2x policy heuristic", row4["recommendation"])
         self.assertIn("below 2x", row4["recommendation"])
         self.assertIn("cheaper in images/success (3.2 vs 3.3)", row4["recommendation"])
         self.assertNotIn("highest", row4["recommendation"].lower())
@@ -342,7 +344,7 @@ class DecisionRuleTests(unittest.TestCase):
         self.assertAlmostEqual(row8["retry_images_per_success"], 1.0 / 0.09375, places=9)
         self.assertAlmostEqual(row8["best_alternative_images_per_success"], 8.0, places=9)
         self.assertIn("8.0 vs 10.7", row8["recommendation"])
-        self.assertIn("under the 2x post-hoc policy heuristic, keep retry", row8["recommendation"])
+        self.assertIn("under the 2x policy heuristic, keep retry", row8["recommendation"])
         self.assertIn("below 2x", row8["recommendation"])
         self.assertEqual(row8["recommended"], "retry")
 
@@ -351,7 +353,7 @@ class DecisionRuleTests(unittest.TestCase):
         self.assertTrue(demo["tested"])
         self.assertEqual(demo["recommended"], "rephrase")
         self.assertEqual(demo["best_alternative"], "rephrase")
-        self.assertIn("use rephrase (word) under the 2x post-hoc policy heuristic", demo["recommendation"])
+        self.assertIn("use rephrase (word) under the 2x policy heuristic", demo["recommendation"])
         self.assertAlmostEqual(demo["retry_images_per_success"], 10.0, places=9)
         self.assertAlmostEqual(demo["best_alternative_images_per_success"], 1.0 / 0.30, places=9)
 
@@ -375,7 +377,8 @@ class DecisionRuleTests(unittest.TestCase):
         self.assertNotIn("bounded from below", lowered)
         self.assertNotIn("pre-registered", lowered)
         self.assertNotIn("highest success probability", lowered)
-        self.assertIn("post-hoc", lowered)
+        self.assertIn("set before the intervention results were analysed", lowered)
+        self.assertIn("not written in the original proposal", lowered)
         self.assertIn("2x", text)
         self.assertIn("retry images/success", text)
         self.assertIn("best-alt images/success", text)
@@ -385,7 +388,7 @@ class DecisionRuleTests(unittest.TestCase):
         self.assertIn("sd15 (SD1.5) at N = 4, 8", text)
         self.assertIn("sdxl (SDXL): N = 4, 8", text)
 
-        # JSON rule strings are post-hoc heuristics and carry tested vs untested cells.
+        # JSON rule strings name when the heuristics were set and carry tested vs untested cells.
         dummy_df = pd.DataFrame(
             {
                 "model": ["sd15", "sdxl"],
@@ -399,12 +402,12 @@ class DecisionRuleTests(unittest.TestCase):
         report = ai.build_report(
             dummy_df, summary, {"families": {}}, rows, 0.25, Path("results/study"), 100, 0
         )
-        self.assertIn("post-hoc", report["effectiveness_rule"].lower())
-        self.assertIn("post-hoc", report["decision_rule"]["rule"].lower())
+        self.assertIn("set before the intervention results", report["effectiveness_rule"].lower())
+        self.assertIn("set before the intervention results", report["decision_rule"]["rule"].lower())
         self.assertNotIn("pre-registered", report["effectiveness_rule"].lower())
         self.assertNotIn("pre-registered", report["decision_rule"]["rule"].lower())
-        self.assertTrue(report["decision_rule"]["factor_is_post_hoc_heuristic"])
-        self.assertTrue(report["decision_rule"]["rule_is_post_hoc_heuristic"])
+        self.assertTrue(report["decision_rule"]["set_before_results"])
+        self.assertFalse(report["decision_rule"]["in_original_proposal"])
         tested = {(c["model"], c["n"]) for c in report["decision_rule"]["tested_cells"]}
         self.assertEqual(tested, {("sd15", 4), ("sd15", 8), ("demo", 4)})
         untested = {(c["model"], c["n"]) for c in report["decision_rule"]["untested_cells"]}
@@ -413,7 +416,17 @@ class DecisionRuleTests(unittest.TestCase):
         self.assertTrue(any("exploratory" in n for n in report["notes"]))
         self.assertTrue(any("multiplicity" in n for n in report["notes"]))
 
-    def test_source_files_use_post_hoc_and_reference_label_wording(self):
+    def test_drop_excluded_removes_only_car_realistic(self):
+        df = pd.DataFrame({
+            "category": ["car", "car", "apple"],
+            "scene": ["realistic", "plain", "realistic"],
+        })
+        with contextlib.redirect_stdout(io.StringIO()):
+            kept = ai.drop_excluded(df)
+        self.assertEqual(list(zip(kept["category"], kept["scene"])),
+                         [("car", "plain"), ("apple", "realistic")])
+
+    def test_source_files_avoid_preregistered_and_use_reference_label_wording(self):
         ai_source = (ROOT / "countprobe" / "analyze_interventions.py").read_text().lower()
         self.assertNotIn("pre-registered", ai_source)
         self.assertNotIn("preregistered", ai_source)

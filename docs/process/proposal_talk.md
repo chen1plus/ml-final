@@ -2,14 +2,14 @@
 
 **Reconstruction, not a transcript:** the spoken lines below were rebuilt from the deck
 text of `assets/proposal_talk_v2.pptx`, its own speaker notes, and the written script in
-`docs/presentation_3min.md`. They are not a verbatim recording of what was said on the
+`docs/process/presentation_3min.md`. They are not a verbatim recording of what was said on the
 day.
 
 - Deck: `assets/proposal_talk_v2.pptx`, 7 slides, 16:9. Title metadata says
   "Prompt or Dice Roll? (v2)", created 2026-11-02, last modified 2026-12-02.
 - Talk: 11/03, I2ML 2026 proposal presentation.
 - Team 22: 王品媛、黃羿慈、陳弈嘉、謝承軒.
-- Target length: 3:00. Beat boundaries below come from `docs/presentation_3min.md`.
+- Target length: 3:00. Beat boundaries below come from `docs/process/presentation_3min.md`.
   The deck's own speaker notes carry a second, slightly different set of stamps
   (for example slide 3 is stamped `[0:40–1:05]` there, and slides 4 and 5 share
   `[1:05–2:15]`); both are shown in the budget table and the difference is discussed
@@ -19,7 +19,7 @@ day.
 
 ## Time budget
 
-The per-slide windows use the beat structure of `docs/presentation_3min.md` (Hook,
+The per-slide windows use the beat structure of `docs/process/presentation_3min.md` (Hook,
 What is known, The gap, What we will do, Expected results, Feasibility / close),
 mapped onto the seven slides. The talk sums to 3:00.
 
@@ -35,7 +35,7 @@ mapped onto the seven slides. The talk sums to 3:00.
 | 7 | Landing, stop talking | 2:55–3:00 | 5 | included above |
 | | **Total** | **0:00–3:00** | **180** | |
 
-`docs/presentation_3min.md` states its target as "2:45 speaking + 15 s buffer" while its
+`docs/process/presentation_3min.md` states its target as "2:45 speaking + 15 s buffer" while its
 own beats run to 2:55, so the last 5 seconds are treated here as landing time rather
 than as new content. The script is about 400 words, which fits 2:45 to 3:00 at a normal
 speaking rate.
@@ -258,8 +258,8 @@ deck's own note for this slide.*
 ## Anticipated questions
 
 The first five entries are copied and lightly adapted from the "Anticipated questions"
-section of `docs/presentation_3min.md`. The last two are new and answer the two TA
-comments recorded in `docs/ta_feedback.md` (TA-1: detector calibration over count;
+section of `docs/process/presentation_3min.md`. The last two are new and answer the two TA
+comments recorded in `docs/process/ta_feedback.md` (TA-1: detector calibration over count;
 TA-2: more prompt templates and more complex scenes).
 
 - **Isn't this just a smaller counting benchmark?** No: a benchmark reports accuracy per

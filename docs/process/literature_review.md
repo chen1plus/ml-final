@@ -4,7 +4,7 @@ Last updated: 2026-10-24
 
 Scope: what is already known about (i) how badly T2I models fail at exact object counts,
 (ii) why they fail, (iii) what fixes exist, and (iv) which measurement gaps remain.
-This file motivates the proposal in `docs/proposal.md`.
+This file motivates the proposal in `docs/process/proposal.md`.
 
 ---
 
