@@ -1,11 +1,11 @@
 # Proposal talk, slide by slide (講稿)
 
 **Reconstruction, not a transcript:** the spoken lines below were rebuilt from the deck
-text of `assets/proposal_talk_v2.pptx`, its own speaker notes, and the written script in
+text of `assets/proposal.pptx`, its own speaker notes, and the written script in
 `docs/process/presentation_3min.md`. They are not a verbatim recording of what was said on the
 day.
 
-- Deck: `assets/proposal_talk_v2.pptx`, 7 slides, 16:9. Title metadata says
+- Deck: `assets/proposal.pptx`, 7 slides, 16:9. Title metadata says
   "Prompt or Dice Roll? (v2)", created 2026-11-02, last modified 2026-12-02.
 - Talk: 11/03, I2ML 2026 proposal presentation.
 - Team 22: 王品媛、黃羿慈、陳弈嘉、謝承軒.

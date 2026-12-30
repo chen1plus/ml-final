@@ -444,7 +444,7 @@ SD1.5 at N = 4/8 only.
 | `scene` arm (2 extra levels) | done | 320 SD1.5 images; same files |
 | `layout` arm | done | 160 SD1.5 images; same files |
 | Paired-contrast step for RQ4 | done | `countprobe/analyze_interventions.py` (bootstrap over prompts, paired on category × N; pooled and per-N exact-rate/mean-count contrasts; no intercept/slope treatment model; exploratory, no cell meets the joint rule at 0.25) |
-| Figures and report sections | done | `docs/figures/`, `docs/final_report.md`, `assets/final_talk.pptx` |
+| Figures and report sections | done | `docs/figures/`, `docs/final_report.md`, `assets/Group22_Prompt_or_Dice_Roll.pptx` |
 
 The honest caveats from section (c) above still hold: five templates and three scenes are
 not the space of real prompts, each category has one realistic location sentence, the
