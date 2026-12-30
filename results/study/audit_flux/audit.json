@@ -1,11 +1,11 @@
 {
   "conf": 0.25,
   "sources": {
-    "labels": "results/labels/labels_flux.csv",
+    "labels": "results\\labels\\labels_flux.csv",
     "judge": [
-      "results/study/yolo_flux.jsonl"
+      "results\\study\\yolo_flux.jsonl"
     ],
-    "out": "results/study/audit_flux"
+    "out": "results\\study\\audit_flux"
   },
   "bootstrap": {
     "n_boot": 2000,
@@ -16,11 +16,11 @@
   },
   "counts": {
     "conf": 0.25,
-    "judge_rows": 560,
+    "judge_rows": 1200,
     "label_rows": 100,
     "label_images": 100,
     "matched_images": 100,
-    "dropped_judge_rows_without_label": 460,
+    "dropped_judge_rows_without_label": 1100,
     "dropped_label_images_without_judge": 0,
     "images_with_multiple_annotators": 0,
     "duplicate_label_rows_dropped": 0,
@@ -162,9 +162,9 @@
       "wkappa": 0.445221,
       "wkappa_lo": 0.207048,
       "wkappa_hi": 0.731707,
-      "unlabeled_images": 66,
-      "unlabeled_judge_exact": 0.469697,
-      "unlabeled_corrected_exact": 0.166667
+      "unlabeled_images": 386,
+      "unlabeled_judge_exact": 0.419689,
+      "unlabeled_corrected_exact": 0.178756
     },
     {
       "n": 5,
@@ -255,9 +255,9 @@
       "wkappa": 0.698003,
       "wkappa_lo": 0.230449,
       "wkappa_hi": 0.952945,
-      "unlabeled_images": 66,
-      "unlabeled_judge_exact": 0.19697,
-      "unlabeled_corrected_exact": 0.060606
+      "unlabeled_images": 386,
+      "unlabeled_judge_exact": 0.23057,
+      "unlabeled_corrected_exact": 0.093264
     },
     {
       "n": 10,
@@ -846,7 +846,7 @@
   "bias_correction": {
     "method": "crude linear bias correction: per-N mean (judge - reference label) from the labeled subset is subtracted from each judge count, rounded, then compared with N",
     "caveat": "assumes an additive, constant per-N bias; it is a crude first-order correction and is reported only alongside the raw rates",
-    "n_images": 460,
+    "n_images": 1100,
     "n_images_without_bias_estimate": 0,
     "strata_without_bias_estimate": [],
     "by_n": [
@@ -866,10 +866,10 @@
       },
       {
         "n": 4,
-        "n_images": 66,
+        "n_images": 386,
         "judge_bias_applied": -0.571429,
-        "raw_exact": 0.469697,
-        "corrected_exact": 0.166667
+        "raw_exact": 0.419689,
+        "corrected_exact": 0.178756
       },
       {
         "n": 5,
@@ -887,10 +887,10 @@
       },
       {
         "n": 8,
-        "n_images": 66,
+        "n_images": 386,
         "judge_bias_applied": -1.714286,
-        "raw_exact": 0.19697,
-        "corrected_exact": 0.060606
+        "raw_exact": 0.23057,
+        "corrected_exact": 0.093264
       },
       {
         "n": 10,
@@ -901,15 +901,15 @@
       }
     ],
     "overall": {
-      "raw_exact": 0.426087,
-      "corrected_exact": 0.352174,
-      "difference": -0.073913,
-      "difference_lo": -0.11039,
-      "difference_hi": -0.03913
+      "raw_exact": 0.366364,
+      "corrected_exact": 0.229091,
+      "difference": -0.137273,
+      "difference_lo": -0.176362,
+      "difference_hi": -0.098561
     },
     "trend": {
-      "raw_slope": -0.067042,
-      "corrected_slope": -0.072577,
+      "raw_slope": -0.063734,
+      "corrected_slope": -0.071178,
       "raw_direction": "decreasing",
       "corrected_direction": "decreasing",
       "direction_changes": false

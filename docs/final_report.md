@@ -10,7 +10,7 @@ Every number in this report comes from the versioned artifacts under `results/`;
 
 ## Abstract
 
-Text-to-image models often draw the wrong number of objects. Benchmarks report how often this happens, but not whether a wrong count is a property of the prompt or of the random seed, two cases that call for opposite remedies (retry versus restructure). We generate 2,800 images (10 object categories, 7 requested counts, 16 seeds per prompt on SD1.5 and 8 on SDXL), decompose count variance, measure reachability and success@k, and audit the YOLO counter against 400 blind human counts. On SD1.5, exact-count accuracy falls from 0.61 to 0.09 as the requested count grows from 2 to 10. Within-count ICC is at most 0.25 for N ≤ 5 and about 0.33 at N = 6–8, so small-count failures are mostly seed luck. Retrying costs 1.6 images per exact image at N = 2 but 11.4 at N = 10, and none of the prompt rewordings we tested raised exact-count accuracy. YOLO under-counts large piles, so response-curve slopes depend on the instrument, while the accuracy trend does not. After the final talk we repeated the main arm on a newer architecture, FLUX.1-schnell (560 images, 4-bit, with 100 more blind human counts). Its slope is close to 1 (YOLO 0.97, human 1.07, and here the detector does not distort it), its exact-count accuracy is higher at every count under YOLO (0.41 overall against 0.28 and 0.31 at 8 seeds), yet still at most 0.36 for N ≥ 6; seed luck remains the largest share of the error and retrying is cheaper, but answers are more consistent per prompt.
+Text-to-image models often draw the wrong number of objects. Benchmarks report how often this happens, but not whether a wrong count is a property of the prompt or of the random seed, two cases that call for opposite remedies (retry versus restructure). We generate 2,800 images (10 object categories, 7 requested counts, 16 seeds per prompt on SD1.5 and 8 on SDXL), decompose count variance, measure reachability and success@k, and audit the YOLO counter against 400 blind human counts. On SD1.5, exact-count accuracy falls from 0.61 to 0.09 as the requested count grows from 2 to 10. Within-count ICC is at most 0.25 for N ≤ 5 and about 0.33 at N = 6–8, so small-count failures are mostly seed luck. Retrying costs 1.6 images per exact image at N = 2 but 11.4 at N = 10, and none of the prompt rewordings we tested raised exact-count accuracy. YOLO under-counts large piles, so response-curve slopes depend on the instrument, while the accuracy trend does not. After the final talk we repeated the main arm on a newer architecture, FLUX.1-schnell (560 images, 4-bit, with 100 more blind human counts). Its slope is close to 1 (YOLO 0.97, human 1.07, and here the detector does not distort it), its exact-count accuracy is higher at every count under YOLO (0.41 overall against 0.28 and 0.31 at 8 seeds), yet still at most 0.36 for N ≥ 6; seed luck remains the largest share of the error and retrying is cheaper, but answers are more consistent per prompt. We also tested rewording the prompt on FLUX.1-schnell (e.g. spelling out the number or adding "exactly"; 640 images); it did not raise accuracy either.
 
 Code, counts and labels: <https://github.com/chen1plus/ml-final>.
 
@@ -38,7 +38,7 @@ We ask four research questions:
 - **RQ1.** The count tracks the request, but is widely dispersed. YOLO response slopes are 0.89 (95% CI 0.70–1.10) on SD1.5 and 1.28 (1.06–1.53) on SDXL; exact-count accuracy falls from 0.61 to 0.09 on SD1.5 and from 0.74 to 0.12 on SDXL as N goes from 2 to 10.
 - **RQ2.** Within-count ICC on SD1.5 is at most 0.25 for N ≤ 5 and about 0.33 at N = 6–8: small-count failures are mostly seed luck. No SDXL per-N interval excludes zero.
 - **RQ3.** 91.4% of SD1.5 prompts (16 seeds) and 82.9% of SDXL prompts (8 seeds) are reachable. Retrying costs 1.6 images per exact image at N = 2 and 11.4 at N = 10 on SD1.5.
-- **RQ4.** Wording moves the YOLO count ("exactly N": +1.40; cluttered table: −1.37) but none of the 21 contrasts raised exact-count accuracy.
+- **RQ4.** Wording moves the YOLO count ("exactly N": +1.40; cluttered table: −1.37) but none of the 21 contrasts on SD1.5 raised exact-count accuracy; on FLUX.1-schnell, rewording (12 contrasts) barely changes the number of objects drawn and does not raise accuracy either.
 - **Audit.** YOLO under-counts large piles (bias −2.74 at N = 10). The accuracy trend survives; the response-curve slope is instrument-sensitive.
 - **A newer model.** On FLUX.1-schnell the slope is close to 1 (0.97, 0.85–1.09) and the detector does not bias it; exact-count accuracy is higher (0.41 vs. 0.28/0.31 at 8 seeds) but still low at large N. Seed luck still dominates (about 62% of the error variance) and every prompt is reachable in 8 seeds at N = 10, but within-count ICC is higher (0.23–0.65), partly because YOLO misreads bunched or stacked objects.
 
@@ -58,12 +58,12 @@ GenEval 2 [7] finds that counting, together with spatial and transitive-verb rel
 
 Each prompt has the form "A photo of N *objects* on a plain white table." We use ten COCO categories [8] (apple, banana, cup, bottle, book, chair, car, dog, cat, umbrella) so that a COCO detector can serve as the automatic counter, and seven requested counts N ∈ {2, 3, 4, 5, 6, 8, 10}. Seeds are deterministic per prompt, so the image bank is exactly reproducible. Table 1 lists the four arms.
 
-*Table 1. Sampling design (images per model). Seeds: 16 on SD1.5, 8 on SDXL and FLUX.1-schnell for the main arm; 8 for all other arms. The original bank is 2,800 images; with FLUX.1-schnell it is 3,360. FLUX.1-schnell uses the same seeds as SDXL.*
+*Table 1. Sampling design (images per model). Seeds: 16 on SD1.5, 8 on SDXL and FLUX.1-schnell for the main arm; 8 for all other arms. The original bank is 2,800 images; with the FLUX.1-schnell main arm it is 3,360, and with the FLUX.1-schnell phrasing arm 4,000. FLUX.1-schnell uses the same seeds as SDXL.*
 
 | Arm | Prompts | Seeds | SD1.5 | SDXL | FLUX | Question |
 |---|---|---|---:|---:|---:|---|
 | main | 10 categories × 7 counts (70) | 16 / 8 / 8 | 1,120 | 560 | 560 | RQ1–RQ3 |
-| phrasing | 10 × {4, 8} × 4 templates (80) | 8 | 640 | – | – | RQ4 |
+| phrasing | 10 × {4, 8} × 4 templates (80) | 8 | 640 | – | 640 | RQ4 |
 | scene | 10 × {4, 8} × 2 scenes (40) | 8 | 320 | – | – | RQ4 |
 | layout | 10 × {4, 8}, "single row" (20) | 8 | 160 | – | – | RQ4 |
 
@@ -73,13 +73,15 @@ Each prompt has the form "A photo of N *objects* on a plain white table." We use
 
 SD1.5 [11] generates 512 px images and SDXL [9] 768 px images. Both start from an image of pure noise and remove the noise over 24 steps; the guidance strength (how strictly the image follows the prompt; higher is stricter) is 7.0; and they run in half precision (fp16) to save GPU memory. Everything ran on one RTX 4060 Laptop GPU (8 GB). SDXL is slower (about 11.6 s per image against 3.6 s for SD1.5), so it ran the main arm only. Both models' weights were downloaded from Hugging Face: SD1.5 from `stable-diffusion-v1-5/stable-diffusion-v1-5` and SDXL from `stabilityai/stable-diffusion-xl-base-1.0`.
 
-**A third, newer model.** After the final talk the TA suggested testing a more advanced model. Commercial image services such as Gemini are paid and cannot redraw the same image from a fixed seed, so we used the open FLUX.1-schnell [1] (`black-forest-labs/FLUX.1-schnell`, released August 2024). It is much larger than the SD models (12 billion parameters) and built differently: a transformer replaces SD's U-Net, and a stronger text encoder (T5-XXL [10]) is added to CLIP, so it understands prompts better. The model is "distilled" from a larger one, which teaches it to draw in very few steps: it needs only 4 denoising steps (the SD models use 24) and no extra prompt guidance (guidance 0, the officially recommended setting). It ran the main arm only (70 prompts × 8 seeds, the same seeds as SDXL) at 768 px on a free Kaggle T4 GPU (16 GB). The full model does not fit in 16 GB of GPU memory, so we compressed the transformer and T5-XXL to 4 bits (NF4 quantisation [4]) and moved parts not in use to CPU memory; each image took 22.4 s (209 min on one GPU). The compressed model may differ slightly from the original full-precision one, which is a deviation of this study. FLUX.1-schnell is a 2024 open model, not a current state-of-the-art commercial system, so our results cannot be carried over directly to commercial models such as Gemini.
+**A third, newer model.** After the final talk the TA suggested testing a more advanced model. Commercial image services such as Gemini are paid and cannot redraw the same image from a fixed seed, so we used the open FLUX.1-schnell [1] (`black-forest-labs/FLUX.1-schnell`, released August 2024). It is much larger than the SD models (12 billion parameters) and built differently: a transformer replaces SD's U-Net, and a stronger text encoder (T5-XXL [10]) is added to CLIP, so it understands prompts better. The model is "distilled" from a larger one, which teaches it to draw in very few steps: it needs only 4 denoising steps (the SD models use 24) and no extra prompt guidance (guidance 0, the officially recommended setting). It ran the main arm (70 prompts × 8 seeds, the same seeds as SDXL) and the phrasing arm (80 prompts × 8 seeds) at 768 px on a free Kaggle T4 GPU (16 GB). The full model does not fit in 16 GB of GPU memory, so we compressed the transformer and T5-XXL to 4 bits (NF4 quantisation [4]) and moved parts not in use to CPU memory; each image took about 22–24 s (on one GPU: 209 min for the main arm, 253 min for the phrasing arm). The compressed model may differ slightly from the original full-precision one, which is a deviation of this study. FLUX.1-schnell is a 2024 open model, not a current state-of-the-art commercial system, so our results cannot be carried over directly to commercial models such as Gemini.
 
 ### 3.3 Counting and human audit
 
-Every image is counted by YOLO11x [6] at confidence 0.25 (0.15 and 0.5 as sensitivity checks). Because a detector is a measuring tool, 400 main-arm images (200 per model, spread evenly over the seven counts) were counted by hand by two team members, blind to the requested count. Images are drawn round-robin over categories from the lowest 2–3 seeds of each prompt, and shown on blind contact sheets with only an image id and the category. The recorded count is the number of distinct visible instances of the requested category; a partly occluded or frame-cut instance counts if it is identifiable, and a cut fruit counts once per visible piece. Each image has a single recorded count, so there is no inter-annotator κ and the proposal's κ ≥ 0.6 criterion cannot be checked. An earlier AI-generated label set on the same 400 images (exact agreement with the human labels 0.57, quadratic-weighted κ 0.92) is kept for comparison only.
+Every image is counted by YOLO11x [6] at confidence 0.25 (0.15 and 0.5 as sensitivity checks). Because a detector is a measuring tool, 400 main-arm images (200 per model, spread evenly over the seven counts) were counted by hand by two annotators independently, blind to the requested count. Images are drawn round-robin over categories from the lowest 2–3 seeds of each prompt, and shown on blind contact sheets with only an image id and the category. The recorded count is the number of distinct visible instances of the requested category; a partly occluded or frame-cut instance counts if it is identifiable, and a cut fruit counts once per visible piece. An earlier AI-generated label set on the same 400 images (exact agreement with the human labels 0.57, quadratic-weighted κ 0.92) is kept for comparison only.
 
-For FLUX.1-schnell, 100 more main-arm images were drawn with the same sampler (14–15 per N, round-robin over categories) and counted blind with the same sheet and rules by the same two team members. Eight images that had been seen un-blinded during a spot check were excluded before sampling. These labels are audited separately (Section 4.1) and are not pooled into the 400.
+For FLUX.1-schnell, 100 more main-arm images were drawn with the same sampler (14–15 per N, round-robin over categories) and counted blind with the same sheet and rules by the same two annotators, each independently. Eight images that had been seen un-blinded during a spot check were excluded before sampling. These labels are audited separately (Section 4.1) and are not pooled into the 400.
+
+The two annotators' counts agree closely: 87.6% of the 500 images match exactly and 93.6% within one; the quadratic-weighted κ is 0.95 (SD 0.95, FLUX.1-schnell 0.95) and the unweighted Cohen's κ is 0.86, both above the proposal's κ ≥ 0.6 criterion. Disagreement concentrates at large counts: on the SD images 90–96% match exactly for N ≤ 5 but 72% at N = 10, where the second annotator counts 1.29 more on average. Because the two differ little, every audit number uses the first annotator's count.
 
 ### 3.4 Metrics
 
@@ -99,13 +101,13 @@ $$\text{images per success} = \frac{1}{\text{exact rate}}.$$
 
 This is an average over all prompts at that N; it does not mean every prompt needs that many tries, since some prompts succeed quickly and others almost never do. We do not compute a separate number for each prompt, because a user cannot tell in advance whether a prompt is easy or hard, each prompt has only 8–16 seeds, too few for a reliable estimate, and a prompt that never succeeded would need infinitely many images. Differences between prompts are handled instead by reachability, success@k and the stopping rule below. If a prompt fails on all n seeds, we cannot conclude that its success probability is zero, but we can bound it: with 95% confidence its per-seed success probability is at most 1 − 0.05^(1/n) (Clopper–Pearson upper bound [2]; about 17.1% after 16 failures and 31.2% after 8). This is only an upper limit, not proof that the prompt can never succeed.
 
-**Interventions (RQ4).** Each rewording is compared with the original wording (numeral, plain white table, no layout instruction), using only images of the same category and the same N; confidence intervals come from a bootstrap that resamples whole prompts. Each of the 7 rewordings is compared three times (pooled over N, at N = 4 and at N = 8), giving 21 comparisons. With this many comparisons, some can look significant by chance alone; the strict remedy is a multiple-comparison correction (e.g. Bonferroni), which makes the threshold for each comparison stricter. A correction can only make results harder to reach significance. Since no rewording raises exact-count accuracy even under the looser, uncorrected threshold (Section 6), a correction would not change this conclusion, so we did not compute corrected results and treat these comparisons as exploratory. We judge a rewording with two rules. First, to count as "effective", its effects on both the exact rate and the mean count must have confidence intervals that exclude zero. Second, we recommend a rewording over retrying only if its success rate is at least twice that of retrying.
+**Interventions (RQ4).** Each rewording is compared with the original wording (numeral, plain white table, no layout instruction), using only images of the same category and the same N; confidence intervals come from a bootstrap that resamples whole prompts. Each of the 7 rewordings is compared three times (pooled over N, at N = 4 and at N = 8), giving 21 comparisons. With this many comparisons, some can look significant by chance alone; the strict remedy is a multiple-comparison correction (e.g. Bonferroni), which makes the threshold for each comparison stricter. A correction can only make results harder to reach significance. Since no rewording raises exact-count accuracy even under the looser, uncorrected threshold (Section 6), a correction would not change this conclusion, so we did not compute corrected results and treat these comparisons as exploratory. We judge a rewording with two rules. The first is the joint-effectiveness rule: to count as "effective", its effects on both the exact rate and the mean count must have confidence intervals that exclude zero. The second is the 2× rule: we recommend a rewording over retrying only if its success rate is at least twice that of retrying.
 
 ---
 
 ## 4. Auditing the Counter
 
-YOLO under-counts large piles, the accuracy trend survives the change of instrument, and the response-curve slope is instrument-sensitive. Agreement between YOLO and the human counts is summarised by exact agreement, signed bias, mean absolute error and Cohen's κ [3]. These are detector–human agreement, not inter-human agreement.
+YOLO under-counts large piles, the accuracy trend survives the change of instrument, and the response-curve slope is instrument-sensitive. Agreement between YOLO and the human counts is summarised by exact agreement, signed bias, mean absolute error and Cohen's κ [3]. These are detector–human agreement, not inter-human agreement (for which see Section 3.3).
 
 *Table 2. YOLO versus human counts on the 400 audited images (both models pooled). Agreement is the fraction of images where the two counts are equal; it is not exact-count accuracy. Bias is YOLO minus human; intervals are 95% prompt-cluster bootstraps.*
 
@@ -252,13 +254,15 @@ On FLUX.1-schnell seed luck is still the largest source (62.0%), but the object-
 
 ## 6. Prompt Rewording
 
-Prompt-side changes were tested only on SD1.5 at N ∈ {4, 8}, with YOLO counts only (the human labels cover the main arm only), so a change in the YOLO count cannot be separated from a change in the generator's count. Of the 21 exploratory contrasts, none meets the joint-effectiveness rule at confidence 0.25. Explicit "exactly N" phrasing raises the count (pooled +1.40, 95% CI +0.49 to +2.42) and a cluttered scene lowers it (−1.37, −2.47 to −0.43), but neither moves the exact rate detectably (pooled −0.003 and −0.003). No tested level has a positive exact-rate contrast whose interval excludes zero; the only two that exclude zero are negative (casual at N = 4, −0.100; single row at N = 8, −0.081). Casual phrasing meets the joint rule only at confidence 0.15, so it is not robust. The full table is in Appendix B.
+Prompt-side changes were tested only at N ∈ {4, 8}: SD1.5 ran the phrasing, scene and layout arms and FLUX.1-schnell the phrasing arm only, both with YOLO counts only (the human labels cover the main arm only), so a change in the YOLO count cannot be separated from a change in the generator's count. Of the 21 exploratory contrasts on SD1.5, none meets the joint-effectiveness rule at confidence 0.25. Explicit "exactly N" phrasing raises the count (pooled +1.40, 95% CI +0.49 to +2.42) and a cluttered scene lowers it (−1.37, −2.47 to −0.43), but neither moves the exact rate detectably (pooled −0.003 and −0.003). No tested level has a positive exact-rate contrast whose interval excludes zero; the only two that exclude zero are negative (casual at N = 4, −0.100; single row at N = 8, −0.081). Casual phrasing meets the joint-effectiveness rule only at confidence 0.15, so it is not robust. The full table is in Appendix B.
 
-Against retrying, the 2× heuristic keeps retry in both tested cells: at N = 4 the best alternative (cluttered scene) has exact rate 0.31 against 0.30 (1.04×); at N = 8 word phrasing reaches 0.125 against 0.094 (1.33×). The alternatives are slightly cheaper in images per success, but the gain is far below 2×.
+Against retrying, the 2× rule keeps retry in both tested SD1.5 cells: at N = 4 the best alternative (cluttered scene) has exact rate 0.31 against 0.30 (1.04×); at N = 8 word phrasing reaches 0.125 against 0.094 (1.33×). The alternatives are slightly cheaper in images per success, but the gain is far below 2×.
+
+On FLUX.1-schnell the phrasing arm gives the same answer as on SD1.5: none of the 12 contrasts (each of the 4 templates pooled over N, at N = 4 and at N = 8) meets the joint-effectiveness rule, and every exact-rate interval includes zero (pooled differences from −0.038 to +0.019). What differs is that wording hardly moves the FLUX.1-schnell count: "exactly N" adds 1.40 objects on SD1.5 but only 0.01 on FLUX.1-schnell (−0.41 to +0.44), and all four templates stay within 0.2 objects when pooled. In other words, the different wordings give almost the same result on FLUX.1-schnell; rewording neither helps nor hurts. Against retrying, the 2× rule keeps retry in both cells: the best alternative is word phrasing at N = 4 (0.46 against 0.47, 0.97×) and casual phrasing at N = 8 (0.28 against 0.20, 1.38×). In short, on both architectures rewording the prompt is no substitute for retrying.
 
 ![Exact rate by phrasing template](figures/interventions_exact_rate.png)
 
-*Figure 10. Exact-count accuracy by phrasing template. Remedies were run on SD1.5 at N = 4 and 8 only; the FLUX.1-schnell and SDXL panels show the reference curve.*
+*Figure 10. Exact-count accuracy by phrasing template. Remedies were run at N = 4 and 8 only (SD1.5 and FLUX.1-schnell); the SDXL panel shows the reference curve.*
 
 ---
 
@@ -270,7 +274,7 @@ Against retrying, the 2× heuristic keeps retry in both tested cells: at N = 4 t
 
 Table 7 gives the retry cost per cell.
 
-*Table 7. Retry cost and the 2× decision rule (images per success = 1/exact rate, a marginal quantity). Omitted for space: SDXL N = 3 and 5 (2.1 and 5.0 images per success) and FLUX.1-schnell N = 3 and 5 (1.8 and 2.6).*
+*Table 7. Retry cost and the 2× rule (images per success = 1/exact rate, a marginal quantity). "Keep retry" means the best alternative does not reach twice the retry success rate, so we recommend retrying; the bracket gives the alternative's success rate as a multiple of retry's. Omitted for space: SDXL N = 3 and 5 (2.1 and 5.0 images per success) and FLUX.1-schnell N = 3 and 5 (1.8 and 2.6).*
 
 | Model | N | retry exact | retry img/succ. | best alternative | alt. img/succ. | recommendation |
 |---|---:|---:|---:|---|---:|---|
@@ -287,9 +291,9 @@ Table 7 gives the retry cost per cell.
 | SDXL | 8 | 0.14 | 7.3 | not tested | – | retry |
 | SDXL | 10 | 0.12 | 8.0 | not tested | – | retry |
 | FLUX.1-schnell | 2 | 0.76 | 1.3 | not tested | – | retry |
-| FLUX.1-schnell | 4 | 0.47 | 2.1 | not tested | – | retry |
+| FLUX.1-schnell | 4 | 0.47 | 2.1 | word phrasing | 2.2 | keep retry (0.97×) |
 | FLUX.1-schnell | 6 | 0.25 | 4.0 | not tested | – | retry |
-| FLUX.1-schnell | 8 | 0.20 | 5.0 | not tested | – | retry |
+| FLUX.1-schnell | 8 | 0.20 | 5.0 | casual phrasing | 3.6 | keep retry (1.38×) |
 | FLUX.1-schnell | 10 | 0.24 | 4.2 | not tested | – | retry |
 
 ---
@@ -298,16 +302,16 @@ Table 7 gives the retry cost per cell.
 
 Two results surprised us. The first concerns RQ1: the proposal predicted that the drawn count would fall further and further behind the requested count and eventually level off (saturate), but on SD1.5 at the primary detector threshold we do not see this. The real problem is spread: at N = 10 the YOLO mean is 8.71, not far from 10, yet only 9% of SD1.5 images are exact, because many images have too many objects and many too few, and they average out close to the target. The second surprise is that the results depend on the counting tool: YOLO misses 0.11 objects at N = 2 but 2.74 at N = 10, so the more objects there are, the more it misses. The trend that larger counts are harder to get right is therefore unaffected, but the slope of the response curve changes with the counter and cannot be fully trusted.
 
-Since the model can draw the right count, just not every time, the practical question for users is not only "can the model count" but "how many images do I need to generate to get one with the right count". Most prompts succeed after a few tries, but some never do within our budget: 20% of SD1.5 prompts at N ≥ 8 and 40% of SDXL prompts at N = 6 and 10. For these prompts, retrying without limit is not worth it and a different wording might be worth trying, but none of the rewordings we tested reliably helped, so this remains an open problem.
+Since the model can draw the right count, just not every time, the practical question for users is not only "can the model count" but "how many images do I need to generate to get one with the right count". Most prompts succeed after a few tries, but some never do within our budget: 20% of SD1.5 prompts at N ≥ 8 and 40% of SDXL prompts at N = 6 and 10. For these prompts, retrying without limit is not worth it and a different wording might be worth trying, but none of the rewordings we tested on SD1.5 or FLUX.1-schnell reliably helped, so this remains an open problem.
 
-The FLUX.1-schnell extension shows that these conclusions largely carry over to a newer architecture, to a different degree. FLUX.1-schnell, with its stronger T5 text encoder, draws a mean count closest to the requested one, its spread is halved and its exact rate is higher, yet it still often fails at large N. Its errors are still mostly seed luck and retrying takes fewer images, so "retry first" is even better supported on FLUX.1-schnell. FLUX.1-schnell also gives more consistent answers for the same prompt, but part of this comes from YOLO, which consistently miscounts bunched bananas, stacked books and crowded cars. This also reminds us that each new generator can make the counter fail in new ways, so the counter must be audited against human labels again for every new model.
+The FLUX.1-schnell extension shows that these conclusions largely carry over to a newer architecture, to a different degree. FLUX.1-schnell, with its stronger T5 text encoder, draws a mean count closest to the requested one, its spread is halved and its exact rate is higher, yet it still often fails at large N. Its errors are still mostly seed luck and retrying takes fewer images, so "retry first" is even better supported on FLUX.1-schnell, where rewording did not help either. FLUX.1-schnell also gives more consistent answers for the same prompt, but part of this comes from YOLO, which consistently miscounts bunched bananas, stacked books and crowded cars. This also reminds us that each new generator can make the counter fail in new ways, so the counter must be audited against human labels again for every new model.
 
 Limitations, stated once:
 
-- One human count per image: no inter-annotator κ. The labels cover the main arm only and cannot validate RQ4, ICC, reachability or success@k.
+- The human labels have two independent counts that differ little (quadratic-weighted κ 0.95), though more often at large N (72% exact on SD at N = 10). The labels cover the main arm only and cannot validate RQ4, ICC, reachability or success@k.
 - Three open models, ten COCO categories, one laptop GPU plus a free Kaggle T4; numbers are within-run contrasts and not comparable to published tables.
-- FLUX.1-schnell was added after the final talk: main arm only, 4-bit NF4, a 2024 open model rather than a state-of-the-art commercial one, and only 100 human labels (14–15 per N). Its ICC, stable-wrong share and object effect are YOLO-based and partly reflect detector error.
-- Interventions: SD1.5, N ∈ {4, 8}, YOLO counts only; exploratory.
+- FLUX.1-schnell was added after the final talk: main and phrasing arms only, 4-bit NF4, a 2024 open model rather than a state-of-the-art commercial one, and only 100 human labels (14–15 per N). Its ICC, stable-wrong share and object effect are YOLO-based and partly reflect detector error.
+- Interventions: N ∈ {4, 8} only; three arms on SD1.5, the phrasing arm on FLUX.1-schnell, none on SDXL; YOLO counts only; exploratory.
 - When there are many objects, even humans may not count them exactly, so at large N we trust only whether YOLO counts too many or too few, not the exact size of its bias.
 - The response-curve bias is threshold-dependent: the human-minus-detector slope difference excludes zero at confidence 0.25 and 0.5 but not 0.15. It also rests partly on a few umbrella images that the annotators counted as dozens of umbrellas (up to 63, against 15 for YOLO). Without the umbrella category (186 images per model) the difference at confidence 0.25 shrinks to +0.17 [−0.03, 0.40] on SD1.5 and +0.15 [−0.00, 0.32] on SDXL and no longer excludes zero; it stays positive at every threshold and still excludes zero at 0.5.
 - We did not train or fine-tune any model and did not look inside the models; we only see the prompt that goes in and the image that comes out, so we can say whether a model drew the right count but not why it got it wrong.
@@ -368,7 +372,7 @@ The SD1.5 slope is compatible with 1 at 0.15 and 0.25 but below 1 at 0.5, so tha
 
 ## Appendix B. Full Intervention Table
 
-All 21 contrasts against the reference cell (SD1.5, YOLO 0.25). "Joint" means both intervals exclude zero; none do.
+All 21 contrasts against the reference cell (SD1.5, YOLO 0.25). None meets the joint-effectiveness rule (both the exact-rate and the count intervals exclude zero).
 
 *Table B1. Paired contrasts against the reference cell. Exploratory, no multiplicity correction. The realistic-scene rows exclude the car cell (nine categories per N).*
 
@@ -396,15 +400,34 @@ All 21 contrasts against the reference cell (SD1.5, YOLO 0.25). "Joint" means bo
 | layout | row | 4 | −0.025 [−0.119, +0.087] | +1.89 [+0.43, +3.61] |
 | layout | row | 8 | −0.081 [−0.150, −0.025] | −0.01 [−1.29, +1.02] |
 
+The 12 phrasing contrasts on FLUX.1-schnell (YOLO 0.25; the reference is the same cell of the FLUX.1-schnell main arm, 8 seeds per prompt) likewise include none that meets the joint-effectiveness rule.
+
+*Table B2. FLUX.1-schnell phrasing arm: paired contrasts against the reference cell. Exploratory, no multiplicity correction.*
+
+| Phrasing | N | exact Δ [95% CI] | count Δ [95% CI] |
+|---|---|---|---|
+| word | pooled | +0.019 [−0.088, +0.144] | −0.06 [−0.64, +0.39] |
+| word | 4 | −0.013 [−0.125, +0.100] | −0.01 [−0.43, +0.41] |
+| word | 8 | +0.050 [−0.125, +0.275] | −0.10 [−1.09, +0.65] |
+| explicit | pooled | −0.038 [−0.106, +0.025] | +0.01 [−0.41, +0.44] |
+| explicit | 4 | −0.050 [−0.125, +0.025] | −0.05 [−0.39, +0.31] |
+| explicit | 8 | −0.025 [−0.138, +0.075] | +0.08 [−0.73, +0.85] |
+| collection | pooled | −0.025 [−0.131, +0.069] | −0.17 [−0.61, +0.34] |
+| collection | 4 | −0.100 [−0.263, +0.050] | −0.18 [−0.61, +0.30] |
+| collection | 8 | +0.050 [−0.063, +0.163] | −0.16 [−0.91, +0.75] |
+| casual | pooled | −0.013 [−0.125, +0.106] | −0.12 [−0.49, +0.21] |
+| casual | 4 | −0.100 [−0.238, +0.063] | −0.04 [−0.36, +0.26] |
+| casual | 8 | +0.075 [−0.075, +0.225] | −0.20 [−0.85, +0.39] |
+
 ## Appendix C. Deviations from the Proposal
 
-- One recorded human count per image: no inter-annotator κ, no documented adjudication, no error-type labels.
+- The human labels have two independent counts and κ meets the proposal's criterion, but there is no documented adjudication and no error-type labels; the audit uses the first count.
 - The car realistic-scene cell was excluded after the run, because its prompt asks for other cars in the background.
-- FLUX.1-schnell was not in the proposal; it was added after the final talk at the TA's suggestion, on the main arm only, in 4-bit NF4, with its own 100-label audit kept separate from the 400.
+- FLUX.1-schnell was not in the proposal; it was added after the final talk at the TA's suggestion, on the main and phrasing arms only, in 4-bit NF4, with its own 100-label audit kept separate from the 400.
 
 ## Appendix D. Reproducibility
 
-Seeds are a CRC32 of the prompt id, so the image bank is exactly reproducible. The 3,360 PNGs and the model weights are not versioned; manifests, counts, labels, JSON/CSV artifacts and figures are. Generation took 3.64 s per SD1.5 image (136 min) and 11.63 s per SDXL image (109 min); one YOLO11x pass over all images took about 25 min on CPU, and every analysis runs in under 10 s. FLUX.1-schnell was generated and counted on Kaggle (`notebooks/kaggle_flux.ipynb`; 22.4 s per image on one T4); the tables comparing FLUX.1-schnell with the two SD models are produced by `scripts/flux_summary.py`, and the FLUX.1-schnell counter audit is computed by `countprobe.audit` from the 100 human labels (`labels_flux.csv`).
+Seeds are a CRC32 of the prompt id, so the image bank is exactly reproducible. The 4,000 PNGs and the model weights are not versioned; manifests, counts, labels, JSON/CSV artifacts and figures are. Generation took 3.64 s per SD1.5 image (136 min) and 11.63 s per SDXL image (109 min); one YOLO11x pass over all images took about 25 min on CPU, and every analysis runs in under 10 s. FLUX.1-schnell was generated and counted on Kaggle (`notebooks/kaggle_flux.ipynb` for the main arm, `notebooks/kaggle_flux_phrasing.ipynb` for the phrasing arm; about 22–24 s per image on one T4); the tables comparing FLUX.1-schnell with the two SD models are produced by `scripts/flux_summary.py`, and the FLUX.1-schnell counter audit is computed by `countprobe.audit` from the 100 human labels (`labels_flux.csv`).
 
 Code, manifests, counts, labels and figures are at <https://github.com/chen1plus/ml-final>. The SD1.5/SDXL study and all analyses ran in a Python 3.11 environment pinned in `requirements.txt`: PyTorch 2.15.0, diffusers 0.43.0, transformers 5.25.0, accelerate 1.16.0, ultralytics 8.4.225, NumPy 2.4.6, pandas 3.1.2, SciPy 1.17.1, statsmodels 0.15.0 and Matplotlib 3.11.2. The FLUX.1-schnell notebook installed the then-current releases on Kaggle (`diffusers>=0.32`, `transformers>=4.46`, accelerate, bitsandbytes, ultralytics) in December 2026; these versions were not pinned, so regenerated FLUX.1-schnell images may differ slightly, while every analysis is exactly reproducible from the versioned counts and labels.
 
@@ -425,6 +448,7 @@ python -m countprobe.audit --labels results/labels/labels_human.csv \
 python scripts/threshold_sensitivity.py --run results/study \
     --labels results/labels/labels_human.csv --out results/study/threshold_sensitivity.json
 python scripts/compare_annotators.py      # human vs AI labels -> results/study/audit/human_vs_ai.json
+python scripts/inter_annotator.py         # two human annotators -> results/study/audit/inter_annotator.json
 
 # FLUX.1-schnell audit and three-model tables
 python -m countprobe.audit --labels results/labels/labels_flux.csv \
@@ -480,6 +504,12 @@ python -m countprobe.label_tool --sample results/labels/sample_flux.csv \
     --out results/labels/sheet_flux.html
 python -m scripts.assemble_labels --raw results/labels/raw_flux.csv \
     --sample results/labels/sample_flux.csv --annotator H --out results/labels/labels_flux.csv
+
+# second human annotator (H2), same blind sheets
+python -m scripts.assemble_labels --raw results/labels/raw_H2_sd.csv \
+    --sample results/labels/sample.csv --out results/labels/labels_human2.csv
+python -m scripts.assemble_labels --raw results/labels/raw_H2_flux.csv \
+    --sample results/labels/sample_flux.csv --out results/labels/labels_flux2.csv
 ```
 
 ## Appendix E. Where each number comes from
@@ -491,6 +521,8 @@ python -m scripts.assemble_labels --raw results/labels/raw_flux.csv \
 | `results/study/run_flux.json` | `countprobe.generate` | Section 3.2 (FLUX settings and quantisation) |
 | `results/labels/labels_human.csv` (from `raw_H.csv`) | `scripts.assemble_labels` | Section 4, Figure 3, Appendix A |
 | `results/labels/labels_flux.csv` (from `raw_flux.csv` and `sample_flux.csv`) | `scripts.assemble_labels` | Sections 4.1 and 5.4 |
+| `results/labels/labels_human2.csv`, `labels_flux2.csv` (second annotator, from `raw_H2_sd.csv`, `raw_H2_flux.csv`) | `scripts.assemble_labels` | `scripts/inter_annotator.py` only |
+| `results/study/audit/inter_annotator.json` | `scripts/inter_annotator.py` | Section 3.3 |
 | `results/labels/labels.csv` (earlier AI labels) | `scripts.assemble_labels` | `scripts/compare_annotators.py` only |
 | `results/study/audit/human_vs_ai.json` | `scripts/compare_annotators.py` | Section 3.3 |
 | `results/study/reliability/{reliability.json, reliability_summary.csv, heldout_success.csv, reachability_matched.csv, icc_by_n.csv}` | `countprobe.analyze_reliability` | Sections 5.1–5.3 |

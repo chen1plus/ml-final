@@ -22,8 +22,9 @@ image for SDXL at 768 px (1.81 h for its 560 images). Running the full 2,240-ima
 four-arm grid on SDXL would have cost about 7 h of generation, so SDXL keeps the main arm.
 The main arm is where RQ1-RQ3 live.
 
-**What it costs:** the intervention results (RQ4) are measured on SD1.5 only, and only at
-N = 4 and N = 8 (D8), so their generality across models and counts is untested. A 0/8
+**What it costs:** the intervention results (RQ4) are measured on SD1.5 (all three arms) and
+FLUX.1-schnell (phrasing only) but never on SDXL, and only at N = 4 and N = 8 (D8), so
+their generality across models and counts is limited. A 0/8
 prompt on SDXL has an exact one-sided 95% Clopper-Pearson upper bound of 31.2% on its
 per-seed success probability, against 17.1% for a 0/16 SD1.5 prompt; both are reported
 with that bound. At a matched budget of k = 8 both models have the same reachability
@@ -32,7 +33,7 @@ over all 8-seed subsets is 0.783 [0.712, 0.848], so SDXL is not worse at equal b
 The held-out success check exists only for SD1.5 (D9). The cross-model comparison is
 therefore about the response curve and the variance split, not about the interventions.
 
-## D2. One human annotator (plus an earlier AI label set kept for comparison)
+## D2. Two human counts per image, no adjudication (plus an earlier AI label set kept for comparison)
 
 **Planned:** 400 images labelled by two human annotators, 200 per model, Cohen's kappa between
 them, adjudication of disagreements; exact count plus instance-level error types
@@ -41,14 +42,14 @@ results reported under both the detector and the human labels, with human labels
 disagreements. Proposal success criterion: at least 400 human labels with kappa >= 0.6 and
 documented adjudication.
 
-**Done:** the 400 sampled images (D3) were counted by **one human annotator** (王品媛),
-blind to the requested count, on blind contact sheets that show only an image id and the
+**Done:** the 400 sampled images (D3) were counted by **two human annotators**, each
+independently and blind to the requested count, on blind contact sheets that show only an image id and the
 category (`scripts/make_blind_sheets.py`; the sample order is shuffled, so N cannot be
-read from position). Raw counts are `results/labels/raw_H.csv`; the assembled reference
+read from position). The first annotator's raw counts are `results/labels/raw_H.csv`; the assembled reference
 file is `results/labels/labels_human.csv` (annotator `H`), and every audit number, the
 reliability overlay and the threshold-sensitivity audit block use it. Two counts entered
 as 3.5 (image ids 159 and 259) were recorded as 4. The ten images with the largest
-human/AI/detector disagreement were re-checked by the annotator and kept; several are
+human/AI/detector disagreement were re-checked by the first annotator and kept; several are
 blurry or merged renders where any count is uncertain.
 
 An earlier label set on the same 400 images, produced by a single **AI annotator** (an AI
@@ -59,20 +60,35 @@ object 0.820, mean absolute difference 0.96, quadratic-weighted kappa 0.924, mea
 AI-minus-human -0.09 objects; exact agreement falls from 0.86 at N = 2 to 0.34 at N = 10.
 This is **human-vs-AI agreement, not inter-human agreement**.
 
-There is **no second human annotator, no adjudication and no inter-human kappa**; the kappa
-reported by `countprobe/audit.py` is detector-reference agreement. The proposal's success
-criterion is therefore **partly met**: 400 human labels exist, but the two-annotator /
-kappa >= 0.6 / adjudication part does not. No instance-level error types were annotated,
-and labels were collected for the main arm only, so no all-headline label replication was
-done.
+**Second annotator:** the second annotator counted the same 400 images and the 100
+FLUX.1-schnell images independently, on the same blind sheets (image id and category
+only) and rules. Raw counts are
+`results/labels/raw_H2_sd.csv` and `raw_H2_flux.csv` (annotator `H2`), assembled into
+`labels_human2.csv` and `labels_flux2.csv`, so every audit image has two human counts.
+`scripts/inter_annotator.py` writes `results/study/audit/inter_annotator.json`: over the
+500 images exact agreement 0.876, within one 0.936, quadratic-weighted kappa 0.949,
+unweighted Cohen's kappa 0.862 (SD 400 images: exact 0.855, quadratic kappa 0.948; FLUX 100
+images: exact 0.960, quadratic kappa 0.954). Disagreement concentrates at large counts: on
+the SD images exact agreement is 0.90-0.96 for N <= 5 but 0.72 at N = 10, where the second
+annotator counts 1.29 more on average. Nine images differ by 5 or more.
 
-**Why:** the team labelled with one person in the time available; the AI pass had been
+There is **no adjudication**: the first count (`H`) stays the reference for every audit
+number, and `H2` is used only for inter-annotator agreement. The kappa reported by
+`countprobe/audit.py` is detector-reference agreement, not inter-human agreement. The
+proposal's success criterion is therefore **mostly met**: 400 human labels with two
+independent counts and kappa >= 0.6 exist, but there is no documented adjudication. No
+instance-level error types were annotated, and labels were collected for the main arm
+only, so no all-headline label replication was done.
+
+**Why:** the two counts differ little (quadratic kappa 0.95), so the first annotator's
+counts were kept as the reference without a separate adjudication step; the AI pass had been
 run first, before the human labels existed, and is kept because comparing it with the
 human counts is informative about AI annotation, not because it is a second rater.
 
 **What it costs:** the audit can show *where* the detector drifts with the count, whether
 the exact-accuracy N-trend survives a human reference, and that the response curve is
-detector-dependent. It cannot show that a second human would agree. The audit results
+detector-dependent, and the second count shows the human reference itself is reliable
+(kappa 0.95), though less so for large piles. The audit results
 barely move between the two label sets (detector-reference agreement 0.50 with the AI
 labels, 0.56 with the human labels; N = 10 reference means 11.69/14.62 with the AI labels,
 11.66/14.69 with the human labels), so no conclusion depends on which one is used.
@@ -250,8 +266,10 @@ intercept, the slope, or neither. The proposal and the proposal talk named the l
 "retry, rephrase, or use a grid".
 
 **Done:** the phrasing (4 extra templates), scene (2 extra levels) and layout (single row)
-arms were generated and judged for **SD1.5 only**, and only at **N in {4, 8}**; SDXL has
-the main arm only. The layout arm uses "arranged in a single row" instead of a
+arms were generated and judged for **SD1.5**, and only at **N in {4, 8}**. After the final
+talk the **phrasing arm** (the same 4 templates, 80 prompts x 8 seeds = 640 images) was
+also run on **FLUX.1-schnell** (`notebooks/kaggle_flux_phrasing.ipynb`, 4-bit NF4); FLUX.1-schnell
+has no scene or layout arm, and SDXL has the main arm only. The layout arm uses "arranged in a single row" instead of a
 grid, so **no grid prompt was tested**; the single-row result (section 6 of the report)
 says nothing about whether a grid helps, and the final decision rule therefore offers
 retry or a scene/phrasing change, not a grid. All intervention outcomes use YOLO counts. `countprobe/analyze_interventions.py`
@@ -260,18 +278,23 @@ success against the numeral/plain/no-layout reference cell, paired on category x
 a 95% prompt-cluster bootstrap. The effectiveness rule is a heuristic set before the intervention
 results were analysed but not written in the proposal (a level is "effective" only when both the exact-rate and mean-count
 intervals exclude 0); all contrasts are exploratory, with no multiplicity correction.
-The tested cells are SD1.5 at N = 4 and N = 8; SD1.5 at N = 2, 3, 5, 6, 10 and every SDXL
+The tested cells are SD1.5 and FLUX.1-schnell at N = 4 and N = 8 (21 contrasts on SD1.5,
+12 phrasing contrasts on FLUX.1-schnell); the other N on both models and every SDXL
 cell are marked `tested=false` / `not tested` in `decision_rule.md` and
 `interventions.json`. No intercept/slope treatment model was fitted.
 
-**Why:** there was not enough generation budget to add SDXL intervention arms or more N
-levels; the main arm took priority, and the contrast step compares the arms that exist.
+**Why:** there was not enough generation budget to add SDXL intervention arms, the FLUX.1-schnell
+scene and layout arms, or more N levels; the main arm took priority, the phrasing arm was
+the one most worth repeating on FLUX.1-schnell, and the contrast step compares the arms that exist.
 
-**What it costs:** RQ4 findings are conditional on SD1.5, N = 4/8 and YOLO counts; they
-cannot be generalised to SDXL, to other requested counts, or to the human labels. The
+**What it costs:** RQ4 findings are conditional on SD1.5 (all three arms) and FLUX.1-schnell
+(phrasing only), N = 4/8 and YOLO counts; they cannot be generalised to SDXL, to scene or
+layout changes on FLUX.1-schnell, to other requested counts, or to the human labels. The
 proposal's intercept/slope test is not performed. No pooled level or per-N cell meets the
 joint effectiveness heuristic at the primary threshold 0.25; casual phrasing meets it at
-0.15 but not at 0.25 or 0.5, so no intervention is claimed to be robustly effective.
+0.15 but not at 0.25 or 0.5, so no intervention is claimed to be robustly effective. None
+of the 12 FLUX.1-schnell phrasing contrasts meets it either, and the 2x rule keeps retry
+in both FLUX.1-schnell cells (word 0.97x at N = 4, casual 1.38x at N = 8).
 
 ## D9. Held-out success and reachability reporting
 

@@ -33,7 +33,7 @@ curve (RQ1), prompt-versus-seed variance (RQ2), reachability and the cost of ret
 |---|---:|---|---|---|
 | SD1.5 | 2,240 (main arm 1,120, 16 seeds) | 0.89 [0.70, 1.10] | 0.61 → 0.09 | 91.4% in 16 seeds |
 | SDXL | 560 (main arm, 8 seeds) | 1.28 [1.06, 1.53] | 0.74 → 0.12 | 82.9% in 8 seeds |
-| FLUX.1-schnell (4-bit) | 560 (main arm, 8 seeds) | 0.97 [0.85, 1.09] | 0.76 → 0.24 | 92.9% in 8 seeds |
+| FLUX.1-schnell (4-bit) | 1,200 (main arm 560, 8 seeds) | 0.97 [0.85, 1.09] | 0.76 → 0.24 | 92.9% in 8 seeds |
 
 - **RQ1. The number is read, but the counts are widely dispersed.** At N = 10 the SD1.5
   mean is 8.71, yet only 9% of images are exact.
@@ -44,7 +44,8 @@ curve (RQ1), prompt-versus-seed variance (RQ2), reachability and the cost of ret
   probability of at most 17.1% (95% upper bound).
 - **RQ4. Rewording moves the count but not the accuracy.** "Exactly N" adds +1.40
   objects and a cluttered scene removes 1.37, but none of 21 contrasts raised the
-  exact-count rate.
+  exact-count rate. On FLUX.1-schnell none of the 12 phrasing contrasts helped either,
+  and rewording barely moves the count (pooled differences within 0.2).
 - **Audit.** YOLO under-counts large piles (bias −2.74 at N = 10). The accuracy trend
   survives the change of counter, but the response-curve slope depends on it.
 - **A newer model.** FLUX.1-schnell counts better (overall exact rate 0.41 against 0.28
@@ -81,6 +82,7 @@ curve (RQ1), prompt-versus-seed variance (RQ2), reachability and the cost of ret
 │   ├── make_label_sample.py, make_blind_sheets.py, make_label_sheets.py
 │   ├── assemble_labels.py    join raw hand counts to the sample map
 │   ├── compare_annotators.py human vs earlier AI labels
+│   ├── inter_annotator.py    agreement between the two human annotators
 │   ├── threshold_sensitivity.py  re-analysis at confidence 0.15 / 0.25 / 0.5
 │   ├── flux_summary.py       three-model tables at 8 seeds, FLUX audit by object
 │   ├── make_examples_figure.py   example-image figure for the report
@@ -135,7 +137,7 @@ prompts and seeds.
 | Image manifests (prompt, seed, model, settings for every image) | yes | `results/study/manifest_{sd15,sdxl,flux}.jsonl` |
 | YOLO counts for every image | yes | `results/study/yolo_{sd15,sdxl,flux}.jsonl`, `yolo_counts.jsonl` |
 | Human labels (400 SD + 100 FLUX) and sample maps | yes | `results/labels/` |
-| Generated images (3,360 PNGs) | no (several GB) | regenerate with Section 5.2; the seeds make the SD images reproducible |
+| Generated images (4,000 PNGs) | no (several GB) | regenerate with Section 5.2; the seeds make the SD images reproducible |
 | Model weights | no | downloaded from Hugging Face: `stable-diffusion-v1-5/stable-diffusion-v1-5`, `stabilityai/stable-diffusion-xl-base-1.0`, `black-forest-labs/FLUX.1-schnell` (gated: accept the license and use an `HF_TOKEN`) |
 | YOLO11x weights | no | `yolo11x.pt`, downloaded automatically by ultralytics |
 
@@ -145,6 +147,7 @@ Files in `results/labels/`:
 - `raw_H.csv` → `labels_human.csv`: the 400 human counts (the audit reference).
 - `raw_A.csv`, `raw_B.csv` → `labels.csv`: an earlier AI-generated label set, kept for comparison only.
 - `sample_flux.csv`, `raw_flux.csv` → `labels_flux.csv`: the 100 FLUX.1-schnell human counts.
+- `raw_H2_sd.csv`, `raw_H2_flux.csv` → `labels_human2.csv`, `labels_flux2.csv`: the second annotator's independent counts of the same 500 images, used only for inter-annotator agreement.
 
 ---
 
@@ -170,6 +173,7 @@ python -m countprobe.audit --labels results/labels/labels_flux.csv \
 # threshold sensitivity, human vs AI labels, three-model tables
 python scripts/threshold_sensitivity.py
 python scripts/compare_annotators.py
+python scripts/inter_annotator.py
 python -m scripts.flux_summary --run results/study --out results/study/flux
 
 # copy figures into docs/figures and check the report's figure links
@@ -188,7 +192,7 @@ python scripts/download_models.py           # SD1.5 + SDXL weights into .cache/
 bash scripts/run_study.sh                   # generate → YOLO count → all analyses
 ```
 
-FLUX.1-schnell (about 3.5 hours on a T4). FLUX.1-schnell is a 12B model: even in 4-bit
+FLUX.1-schnell (about 3.5 hours on a T4 for the main arm and 4.2 hours for the phrasing arm). FLUX.1-schnell is a 12B model: even in 4-bit
 with CPU offload it needs a GPU with about **16 GB of memory**, so it does not run on the
 8 GB laptop GPU used for SD1.5/SDXL. We therefore ran it on Kaggle's free T4 (16 GB),
 and the notebook is the recommended way to reproduce it without a large GPU of your own.
@@ -202,6 +206,9 @@ commands below.
    add it under Kaggle *Secrets* as `HF_TOKEN`.
 3. Run all cells. Copy the outputs `manifest_flux.jsonl`, `yolo_flux.jsonl` and
    `run_flux.json` into `results/study/` (images into `results/study/images/flux/`).
+   For the phrasing arm (640 images), run `notebooks/kaggle_flux_phrasing.ipynb` the same
+   way, on one GPU, and append its `manifest_flux.jsonl` and `yolo_flux.jsonl` rows to
+   the files from step 3.
 4. Merge the counts and re-run Section 5.1:
 
 ```bash
@@ -212,7 +219,8 @@ cat results/study/yolo_sd15.jsonl results/study/yolo_sdxl.jsonl results/study/yo
 If you have a local GPU with 16 GB or more, you can skip Kaggle; the same run is
 `python -m countprobe.generate --model flux --design main --seeds 8 --quantize nf4 --out results/study`
 followed by
-`python -m countprobe.judges --manifest results/study/manifest_flux.jsonl --out results/study/yolo_flux.jsonl`.
+`python -m countprobe.judges --manifest results/study/manifest_flux.jsonl --out results/study/yolo_flux.jsonl`;
+the phrasing arm uses `--design phrasing`.
 
 **How exact is the reproduction?** The analyses in 5.1 reproduce every reported number
 exactly. Regenerated images use the same prompts and seeds; SD1.5 and SDXL should match
@@ -231,6 +239,11 @@ python -m scripts.assemble_labels --raw results/labels/raw_H.csv \
     --sample results/labels/sample.csv --annotator H --out results/labels/labels_human.csv
 python -m scripts.assemble_labels --raw results/labels/raw_flux.csv \
     --sample results/labels/sample_flux.csv --annotator H --out results/labels/labels_flux.csv
+# second annotator (H2), same blind sheets
+python -m scripts.assemble_labels --raw results/labels/raw_H2_sd.csv \
+    --sample results/labels/sample.csv --out results/labels/labels_human2.csv
+python -m scripts.assemble_labels --raw results/labels/raw_H2_flux.csv \
+    --sample results/labels/sample_flux.csv --out results/labels/labels_flux2.csv
 ```
 
 The labelling sheet (`python -m countprobe.label_tool --sample <sample>.csv --out sheet.html`)
@@ -261,13 +274,15 @@ the proposal (`deviations.md`).
 
 ## Limitations
 
-- **One human count per image.** The images were labelled by two team members, but each
-  image has a single recorded count, so there is no inter-annotator kappa and the
-  proposal's kappa criterion cannot be checked. The labels cover the main
-  arm only.
-- **RQ4 is limited:** SD1.5 only, N = 4 and 8 only, YOLO counts only; all 21 contrasts
-  are exploratory, with no multiplicity correction.
-- **SDXL and FLUX.1-schnell cover the main arm only,** at 8 seeds. FLUX.1-schnell ran in
+- **Two human counts per image, no adjudication.** A second annotator recounted all 500
+  audit images independently (quadratic-weighted kappa 0.95, above the proposal's 0.6);
+  the counts differ more often at large N (72% exact on SD at N = 10), and every audit
+  number uses the first count. The labels cover the main arm only.
+- **RQ4 is limited:** SD1.5 (phrasing, scene, layout) and FLUX.1-schnell (phrasing
+  only), N = 4 and 8 only, YOLO counts only; all 33 contrasts are exploratory, with no
+  multiplicity correction. SDXL has no intervention arms.
+- **SDXL covers the main arm only and FLUX.1-schnell the main and phrasing arms,** at
+  8 seeds. FLUX.1-schnell ran in
   4-bit NF4 and was added after the final talk at the TA's suggestion.
 - **The response-curve result depends on the counter:** it holds at confidence 0.25 and
   0.5 but not at 0.15, and partly rests on a few umbrella images.

@@ -89,7 +89,8 @@ counts). Its slope is close to 1 (YOLO 0.97, human 1.07, and here the detector
 does not distort it), its exact-count accuracy is higher at every count under
 YOLO (0.41 overall against 0.28 and 0.31 at 8 seeds), yet still at most 0.36 for
 $N \ge 6$; seed luck remains the largest share of the error and retrying is
-cheaper, but answers are more consistent per prompt.
+cheaper, but answers are more consistent per prompt. We also tested rewording the prompt on \flux{} (e.g.\ spelling out the number or
+adding ``exactly''; 640 images); it did not raise accuracy either.
 Code, counts and labels: \url{https://github.com/chen1plus/ml-final}.
 \end{abstract}
 
@@ -137,8 +138,9 @@ We ask four research questions:
         prompts (8 seeds) are reachable. Retrying costs 1.6 images per exact
         image at $N = 2$ and 11.4 at $N = 10$ on \sdv{}.
   \item \textbf{RQ4.} Wording moves the YOLO count (``exactly $N$'': $+1.40$;
-        cluttered table: $-1.37$) but none of the 21 contrasts raised exact-count
-        accuracy.
+        cluttered table: $-1.37$) but none of the 21 contrasts on \sdv{} raised
+        exact-count accuracy; on \flux{}, rewording (12 contrasts) barely changes
+        the number of objects drawn and does not raise accuracy either.
   \item \textbf{Audit.} YOLO under-counts large piles (bias $-2.74$ at $N = 10$).
         The accuracy trend survives; the response-curve slope is
         instrument-sensitive.
@@ -196,14 +198,15 @@ bank is exactly reproducible. Table~\ref{tab:design} lists the four arms.
     Arm & Prompts & Seeds & \sdv{} & \sdxl{} & FLUX & Question\\
     \midrule
     main & 10 categories $\times$ 7 counts (70) & 16 / 8 / 8 & 1{,}120 & 560 & 560 & RQ1--RQ3\\
-    phrasing & 10 $\times$ \{4, 8\} $\times$ 4 templates (80) & 8 & 640 & -- & -- & RQ4\\
+    phrasing & 10 $\times$ \{4, 8\} $\times$ 4 templates (80) & 8 & 640 & -- & 640 & RQ4\\
     scene & 10 $\times$ \{4, 8\} $\times$ 2 scenes (40) & 8 & 320 & -- & -- & RQ4\\
     layout & 10 $\times$ \{4, 8\}, ``single row'' (20) & 8 & 160 & -- & -- & RQ4\\
     \bottomrule
   \end{tabular}
   \caption{Sampling design (images per model). Seeds: 16 on \sdv{}, 8 on \sdxl{}
     and \flux{} for the main arm; 8 for all other arms. The original bank is
-    2{,}800 images; with \flux{} it is 3{,}360. \flux{} uses the same seeds as
+    2{,}800 images; with the \flux{} main arm it is 3{,}360, and with the \flux{}
+    phrasing arm 4{,}000. \flux{} uses the same seeds as
     \sdxl{}.}\label{tab:design}
 \end{table}
 
@@ -243,11 +246,12 @@ encoder (T5-XXL~\citep{raffel2020t5}) is added to CLIP, so it understands
 prompts better. The model is ``distilled'' from a larger one, which teaches it
 to draw in very few steps: it needs only 4 denoising steps (the SD models use
 24) and no extra prompt guidance (guidance 0, the officially recommended
-setting). It ran the main arm only (70 prompts $\times$ 8 seeds, the same seeds
-as \sdxl{}) at 768\,px on a free Kaggle T4 GPU (16\,GB). The full model does not
+setting). It ran the main arm (70 prompts $\times$ 8 seeds, the same seeds
+as \sdxl{}) and the phrasing arm (80 prompts $\times$ 8 seeds) at 768\,px on a free Kaggle T4 GPU (16\,GB). The full model does not
 fit in 16\,GB of GPU memory, so we compressed the transformer and T5-XXL to
 4 bits (NF4 quantisation~\citep{dettmers2023qlora}) and moved parts not in use
-to CPU memory; each image took 22.4\,s (209 min on one GPU). The compressed
+to CPU memory; each image took about 22--24\,s (on one GPU: 209 min for the main arm, 253 min
+for the phrasing arm). The compressed
 model may differ slightly from the original full-precision one, which is a
 deviation of this study. \flux{} is a 2024 open model, not a current
 state-of-the-art commercial system, so our results cannot be carried over
@@ -257,22 +261,27 @@ directly to commercial models such as Gemini.
 Every image is counted by YOLO11x~\citep{jocher2024yolo11} at confidence 0.25
 (0.15 and 0.5 as sensitivity checks). Because a detector is a measuring tool,
 400 main-arm images (200 per model, spread evenly over the seven counts) were
-counted by hand by two team members, blind to the requested count.
+counted by hand by two annotators independently, blind to the requested count.
 Images are drawn round-robin over categories from the lowest 2--3 seeds of each
 prompt, and shown on blind contact sheets with only an image id and the
 category. The recorded count is the number of distinct visible instances of the
 requested category; a partly occluded or frame-cut instance counts if it is
-identifiable, and a cut fruit counts once per visible piece. Each image has a
-single recorded count, so there is no inter-annotator $\kappa$ and the
-proposal's $\kappa \ge 0.6$ criterion cannot be checked. An earlier AI-generated
+identifiable, and a cut fruit counts once per visible piece. An earlier AI-generated
 label set on the same 400 images (exact agreement with the human labels 0.57,
 quadratic-weighted $\kappa$ 0.92) is kept for comparison only.
 
 For \flux{}, 100 more main-arm images were drawn with the same sampler (14--15
 per $N$, round-robin over categories) and counted blind with the same sheet
-and rules by the same two team members. Eight images that had been seen un-blinded during
+and rules by the same two annotators, each independently. Eight images that had been seen un-blinded during
 a spot check were excluded before sampling. These labels are audited
 separately (Section~\ref{sec:audit-flux}) and are not pooled into the 400.
+
+The two annotators' counts agree closely: 87.6\% of the 500 images match exactly and 93.6\% within
+one; the quadratic-weighted $\kappa$ is 0.95 (SD 0.95, \flux{} 0.95) and the unweighted
+Cohen's $\kappa$ is 0.86, both above the proposal's $\kappa \ge 0.6$ criterion.
+Disagreement concentrates at large counts: on the SD images 90--96\% match exactly for
+$N \le 5$ but 72\% at $N = 10$, where the second annotator counts 1.29 more on average.
+Because the two differ little, every audit number uses the first annotator's count.
 
 \subsection{Metrics}\label{sec:metrics}
 Let $\hat{k}$ be the counted number of objects in an image.
@@ -327,9 +336,9 @@ Since no rewording raises exact-count accuracy even under the looser,
 uncorrected threshold (Section~\ref{sec:rewording}), a correction would not
 change this conclusion, so we did not compute corrected results and treat these
 comparisons as exploratory. 
-We judge a rewording with two rules. First, to count as ``effective'', its
+We judge a rewording with two rules. The first is the joint-effectiveness rule: to count as ``effective'', its
 effects on both the exact rate and the mean count must have confidence
-intervals that exclude zero. Second, we recommend a rewording over retrying
+intervals that exclude zero. The second is the 2$\times$ rule: we recommend a rewording over retrying
 only if its success rate is at least twice that of retrying. 
 
 % =====================================================================
@@ -339,7 +348,8 @@ YOLO under-counts large piles, the accuracy trend survives the change of
 instrument, and the response-curve slope is instrument-sensitive.
 Agreement between YOLO and the human counts is summarised by exact agreement,
 signed bias, mean absolute error and Cohen's $\kappa$~\citep{cohen1960kappa}.
-These are detector--human agreement, not inter-human agreement.
+These are detector--human agreement, not inter-human agreement (for which see
+Section~\ref{sec:counting}).
 
 \begin{table}[H]
   \centering
@@ -680,28 +690,42 @@ first move and is cheaper.
 % =====================================================================
 \section{Prompt Rewording}\label{sec:rewording}
 % Source: final_report.md Section 5.
-Prompt-side changes were tested only on \sdv{} at $N \in \{4, 8\}$, with YOLO
+Prompt-side changes were tested only at $N \in \{4, 8\}$: \sdv{} ran the
+phrasing, scene and layout arms and \flux{} the phrasing arm only, both with YOLO
 counts only (the human labels cover the main arm only), so a change in the
 YOLO count cannot be separated from a change in the generator's count. Of the 21
-exploratory contrasts, none meets the joint-effectiveness rule at confidence
+exploratory contrasts on \sdv{}, none meets the joint-effectiveness rule at confidence
 0.25. Explicit ``exactly $N$'' phrasing raises the count (pooled $+1.40$,
 95\% CI $+0.49$ to $+2.42$) and a cluttered scene lowers it ($-1.37$,
 $-2.47$ to $-0.43$), but neither moves the exact rate detectably (pooled
 $-0.003$ and $-0.003$). No tested level has a positive exact-rate contrast whose
 interval excludes zero; the only two that exclude zero are negative (casual at
 $N = 4$, $-0.100$; single row at $N = 8$, $-0.081$). Casual phrasing meets the
-joint rule only at confidence 0.15, so it is not robust. The full table is in
+joint-effectiveness rule only at confidence 0.15, so it is not robust. The full table is in
 Appendix~\ref{app:interventions}.
 
-Against retrying, the 2$\times$ heuristic keeps retry in both tested cells:
+Against retrying, the 2$\times$ rule keeps retry in both tested \sdv{} cells:
 at $N = 4$ the best alternative (cluttered scene) has exact rate 0.31 against
 0.30 (1.04$\times$); at $N = 8$ word phrasing reaches 0.125
 against 0.094 (1.33$\times$). The alternatives are slightly cheaper in images
 per success, but the gain is far below 2$\times$.
 
+On \flux{} the phrasing arm gives the same answer as on \sdv{}: none of the 12
+contrasts (each of the 4 templates pooled over $N$, at $N = 4$ and at $N = 8$)
+meets the joint-effectiveness rule, and every exact-rate interval includes zero (pooled
+differences from $-0.038$ to $+0.019$). What differs is that wording hardly
+moves the \flux{} count: ``exactly $N$'' adds 1.40 objects on \sdv{} but only
+0.01 on \flux{} ($-0.41$ to $+0.44$), and all four templates stay within 0.2
+objects when pooled. In other words, the different wordings give almost the
+same result on \flux{}; rewording neither helps nor hurts. Against retrying,
+the 2$\times$ rule keeps retry in both cells: the best alternative is word
+phrasing at $N = 4$ (0.46 against 0.47, 0.97$\times$) and casual phrasing at
+$N = 8$ (0.28 against 0.20, 1.38$\times$). In short, on both architectures
+rewording the prompt is no substitute for retrying.
+
 \figbox{interventions_exact_rate.png}{Exact-count accuracy by phrasing template.
-  Remedies were run on \sdv{} at $N = 4$ and $8$ only; the \flux{} and \sdxl{}
-  panels show the reference curve.}{fig:interv}
+  Remedies were run at $N = 4$ and $8$ only (\sdv{} and \flux{}); the \sdxl{}
+  panel shows the reference curve.}{fig:interv}
 
 % =====================================================================
 \section{Practical Guidelines}\label{sec:guidelines}
@@ -743,14 +767,16 @@ Table~\ref{tab:rule} gives the retry cost per cell.
     \sdxl{} & 10 & 0.12 & 8.0 & not tested & -- & retry\\
     \midrule
     \flux{} & 2  & 0.76 & 1.3 & not tested & -- & retry\\
-    \flux{} & 4  & 0.47 & 2.1 & not tested & -- & retry\\
+    \flux{} & 4  & 0.47 & 2.1 & word phrasing & 2.2 & keep retry (0.97$\times$)\\
     \flux{} & 6  & 0.25 & 4.0 & not tested & -- & retry\\
-    \flux{} & 8  & 0.20 & 5.0 & not tested & -- & retry\\
+    \flux{} & 8  & 0.20 & 5.0 & casual phrasing & 3.6 & keep retry (1.38$\times$)\\
     \flux{} & 10 & 0.24 & 4.2 & not tested & -- & retry\\
     \bottomrule
   \end{tabular}
-  \caption{Retry cost and the 2$\times$ decision rule (images per success
-    $= 1/\text{exact rate}$, a marginal quantity). Omitted for space: \sdxl{}
+  \caption{Retry cost and the 2$\times$ rule (images per success
+    $= 1/\text{exact rate}$, a marginal quantity). ``Keep retry'' means the best
+    alternative does not reach twice the retry success rate, so we recommend retrying;
+    the bracket gives the alternative's success rate as a multiple of retry's. Omitted for space: \sdxl{}
     $N = 3$ and 5 (2.1 and 5.0 images per success) and \flux{} $N = 3$ and 5
     (1.8 and 2.6).}\label{tab:rule}
 \end{table}
@@ -775,7 +801,7 @@ I need to generate to get one with the right count''. Most prompts succeed
 after a few tries, but some never do within our budget: 20\% of \sdv{} prompts
 at $N \ge 8$ and 40\% of \sdxl{} prompts at $N = 6$ and 10. For these prompts,
 retrying without limit is not worth it and a different wording might be worth
-trying, but none of the rewordings we tested reliably helped, so this remains an
+trying, but none of the rewordings we tested on \sdv{} or \flux{} reliably helped, so this remains an
 open problem.
 
 The \flux{} extension shows that these conclusions largely carry over to a newer
@@ -783,7 +809,7 @@ architecture, to a different degree. \flux{}, with its stronger T5 text encoder,
 draws a mean count closest to the requested one, its spread is halved and its
 exact rate is higher, yet it still often fails at large $N$. Its errors are
 still mostly seed luck and retrying takes fewer images, so ``retry first'' is
-even better supported on \flux{}. \flux{} also gives more consistent answers for
+even better supported on \flux{}, where rewording did not help either. \flux{} also gives more consistent answers for
 the same prompt, but part of this comes from YOLO, which consistently miscounts
 bunched bananas, stacked books and crowded cars. This also reminds us that each
 new generator can make the counter fail in new ways, so the counter must be
@@ -791,17 +817,20 @@ audited against human labels again for every new model.
 
 Limitations, stated once:
 \begin{itemize}
-  \item One human count per image: no inter-annotator $\kappa$. The labels
+  \item The human labels have two independent counts that differ little
+        (quadratic-weighted $\kappa$ 0.95), though more often at
+        large $N$ (72\% exact on SD at $N = 10$). The labels
         cover the main arm only and cannot validate RQ4, ICC, reachability or
         success@$k$.
   \item Three open models, ten COCO categories, one laptop GPU plus a free
         Kaggle T4; numbers are within-run contrasts and not comparable to
         published tables.
-  \item \flux{} was added after the final talk: main arm only, 4-bit NF4, a
+  \item \flux{} was added after the final talk: main and phrasing arms only, 4-bit NF4, a
         2024 open model rather than a state-of-the-art commercial one, and only 100
         human labels (14--15 per $N$). Its ICC, stable-wrong share
         and object effect are YOLO-based and partly reflect detector error.
-  \item Interventions: \sdv{}, $N \in \{4, 8\}$, YOLO counts only; exploratory.
+  \item Interventions: $N \in \{4, 8\}$ only; three arms on \sdv{}, the phrasing
+        arm on \flux{}, none on \sdxl{}; YOLO counts only; exploratory.
   \item When there are many objects, even humans may not count them exactly, so at
         large $N$ we trust only whether YOLO counts too many or too few, not the
         exact size of its bias.
@@ -899,8 +928,8 @@ that statement applies to the primary threshold. \sdv{} reachability at $k = 16$
 
 \section{Full Intervention Table}\label{app:interventions}
 % Source: final_report.md Section 5.1 (21 contrasts).
-All 21 contrasts against the reference cell (\sdv{}, YOLO 0.25). ``Joint'' means
-both intervals exclude zero; none do.
+All 21 contrasts against the reference cell (\sdv{}, YOLO 0.25). None meets the
+joint-effectiveness rule (both the exact-rate and the count intervals exclude zero).
 
 \begin{table}[H]
   \centering
@@ -937,27 +966,58 @@ both intervals exclude zero; none do.
     exclude the car cell (nine categories per $N$).}
 \end{table}
 
+The 12 phrasing contrasts on \flux{} (YOLO 0.25; the reference is the same cell of
+the \flux{} main arm, 8 seeds per prompt) likewise include none that meets the
+joint-effectiveness rule.
+
+\begin{table}[H]
+  \centering
+  \scriptsize
+  \begin{tabular}{@{}lrll@{}}
+    \toprule
+    Phrasing & $N$ & exact $\Delta$ [95\% CI] & count $\Delta$ [95\% CI]\\
+    \midrule
+    word & pooled & $+0.019$ [$-0.088$, $+0.144$] & $-0.06$ [$-0.64$, $+0.39$]\\
+    word & 4 & $-0.013$ [$-0.125$, $+0.100$] & $-0.01$ [$-0.43$, $+0.41$]\\
+    word & 8 & $+0.050$ [$-0.125$, $+0.275$] & $-0.10$ [$-1.09$, $+0.65$]\\
+    explicit & pooled & $-0.038$ [$-0.106$, $+0.025$] & $+0.01$ [$-0.41$, $+0.44$]\\
+    explicit & 4 & $-0.050$ [$-0.125$, $+0.025$] & $-0.05$ [$-0.39$, $+0.31$]\\
+    explicit & 8 & $-0.025$ [$-0.138$, $+0.075$] & $+0.08$ [$-0.73$, $+0.85$]\\
+    collection & pooled & $-0.025$ [$-0.131$, $+0.069$] & $-0.17$ [$-0.61$, $+0.34$]\\
+    collection & 4 & $-0.100$ [$-0.263$, $+0.050$] & $-0.18$ [$-0.61$, $+0.30$]\\
+    collection & 8 & $+0.050$ [$-0.063$, $+0.163$] & $-0.16$ [$-0.91$, $+0.75$]\\
+    casual & pooled & $-0.013$ [$-0.125$, $+0.106$] & $-0.12$ [$-0.49$, $+0.21$]\\
+    casual & 4 & $-0.100$ [$-0.238$, $+0.063$] & $-0.04$ [$-0.36$, $+0.26$]\\
+    casual & 8 & $+0.075$ [$-0.075$, $+0.225$] & $-0.20$ [$-0.85$, $+0.39$]\\
+    \bottomrule
+  \end{tabular}
+  \caption{\flux{} phrasing arm: paired contrasts against the reference cell.
+    Exploratory, no multiplicity correction.}
+\end{table}
+
 \section{Deviations from the Proposal}\label{app:deviations}
 % Source: final_report.md Section 7.1 and docs/deviations.md.
 \begin{itemize}
-  \item One recorded human count per image: no inter-annotator $\kappa$, no
-        documented adjudication, no error-type labels.
+  \item The human labels have two independent counts and $\kappa$ meets the
+        proposal's criterion, but there is no documented adjudication and no
+        error-type labels; the audit uses the first count.
   \item The car realistic-scene cell was excluded after the run, because its
         prompt asks for other cars in the background.
   \item \flux{} was not in the proposal; it was added after the final talk at the
-        TA's suggestion, on the main arm only, in 4-bit NF4, with its own
+        TA's suggestion, on the main and phrasing arms only, in 4-bit NF4, with its own
         100-label audit kept separate from the 400.
 \end{itemize}
 
 \section{Reproducibility}\label{app:repro}
 % Source: final_report.md Section 10.
 Seeds are a CRC32 of the prompt id, so the image bank is exactly reproducible.
-The 3{,}360 PNGs and the model weights are not versioned; manifests, counts,
+The 4{,}000 PNGs and the model weights are not versioned; manifests, counts,
 labels, JSON/CSV artifacts and figures are. Generation took 3.64\,s per \sdv{}
 image (136 min) and 11.63\,s per \sdxl{} image (109 min); one YOLO11x pass over
 all images took about 25 min on CPU, and every analysis under 10 s. \flux{}
-was generated and counted on Kaggle (\texttt{notebooks/kaggle\_flux.ipynb};
-22.4\,s per image on one T4); the tables comparing \flux{} with the two SD
+was generated and counted on Kaggle (\texttt{notebooks/kaggle\_flux.ipynb} for the main arm,
+\texttt{notebooks/kaggle\_flux\_phrasing.ipynb} for the phrasing arm; about
+22--24\,s per image on one T4); the tables comparing \flux{} with the two SD
 models are produced by \texttt{scripts/flux\_summary.py}, and the \flux{}
 counter audit is computed by \texttt{countprobe.audit} from the 100 human
 labels (\texttt{labels\_flux.csv}).

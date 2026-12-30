@@ -20,7 +20,7 @@
     }
   ],
   "counts": {
-    "images": 3344,
+    "images": 3984,
     "prompts": 208,
     "models": [
       "flux",
@@ -297,6 +297,432 @@
   "families": {
     "phrasing": {
       "models": {
+        "flux": {
+          "levels": {
+            "word": {
+              "units": 20,
+              "units_by_n": {
+                "4": 10,
+                "8": 10
+              },
+              "images": {
+                "treatment": 160,
+                "reference": 560
+              },
+              "paired_images": {
+                "treatment": 160,
+                "reference": 160
+              },
+              "exact_rate": {
+                "treatment": 0.35625,
+                "reference": 0.3375,
+                "difference": 0.01875,
+                "lo": -0.0875,
+                "hi": 0.14375,
+                "excludes_zero": false
+              },
+              "mean_count": {
+                "treatment": 5.6875,
+                "reference": 5.74375,
+                "difference": -0.05625,
+                "lo": -0.6375,
+                "hi": 0.3875,
+                "excludes_zero": false
+              },
+              "images_per_success": {
+                "treatment": 2.807018,
+                "reference": 2.962963,
+                "difference": -0.155945,
+                "lo": -1.186733,
+                "hi": 0.915159,
+                "excludes_zero": false
+              },
+              "mean_abs_error_change": 0.08125,
+              "effective": false,
+              "effective_by_n": {
+                "4": false,
+                "8": false
+              },
+              "direction": "inconclusive",
+              "per_n": {
+                "4": {
+                  "units": 10,
+                  "exact_rate": {
+                    "treatment": 0.4625,
+                    "reference": 0.475,
+                    "difference": -0.0125,
+                    "lo": -0.125,
+                    "hi": 0.1,
+                    "excludes_zero": false
+                  },
+                  "mean_count": {
+                    "treatment": 3.6,
+                    "reference": 3.6125,
+                    "difference": -0.0125,
+                    "lo": -0.425,
+                    "hi": 0.412812,
+                    "excludes_zero": false
+                  },
+                  "images_per_success": {
+                    "treatment": 2.162162,
+                    "reference": 2.105263,
+                    "difference": 0.056899,
+                    "lo": -0.563969,
+                    "hi": 0.715447,
+                    "excludes_zero": false
+                  },
+                  "effective": false
+                },
+                "8": {
+                  "units": 10,
+                  "exact_rate": {
+                    "treatment": 0.25,
+                    "reference": 0.2,
+                    "difference": 0.05,
+                    "lo": -0.125,
+                    "hi": 0.275,
+                    "excludes_zero": false
+                  },
+                  "mean_count": {
+                    "treatment": 7.775,
+                    "reference": 7.875,
+                    "difference": -0.1,
+                    "lo": -1.087813,
+                    "hi": 0.650312,
+                    "excludes_zero": false
+                  },
+                  "images_per_success": {
+                    "treatment": 4.0,
+                    "reference": 5.0,
+                    "difference": -1.0,
+                    "lo": -4.762175,
+                    "hi": 5.0,
+                    "excludes_zero": false
+                  },
+                  "effective": false
+                }
+              },
+              "level": "word"
+            },
+            "explicit": {
+              "units": 20,
+              "units_by_n": {
+                "4": 10,
+                "8": 10
+              },
+              "images": {
+                "treatment": 160,
+                "reference": 560
+              },
+              "paired_images": {
+                "treatment": 160,
+                "reference": 160
+              },
+              "exact_rate": {
+                "treatment": 0.3,
+                "reference": 0.3375,
+                "difference": -0.0375,
+                "lo": -0.10625,
+                "hi": 0.025,
+                "excludes_zero": false
+              },
+              "mean_count": {
+                "treatment": 5.75625,
+                "reference": 5.74375,
+                "difference": 0.0125,
+                "lo": -0.406406,
+                "hi": 0.44375,
+                "excludes_zero": false
+              },
+              "images_per_success": {
+                "treatment": 3.333333,
+                "reference": 2.962963,
+                "difference": 0.37037,
+                "lo": -0.213125,
+                "hi": 1.683099,
+                "excludes_zero": false
+              },
+              "mean_abs_error_change": -0.1375,
+              "effective": false,
+              "effective_by_n": {
+                "4": false,
+                "8": false
+              },
+              "direction": "inconclusive",
+              "per_n": {
+                "4": {
+                  "units": 10,
+                  "exact_rate": {
+                    "treatment": 0.425,
+                    "reference": 0.475,
+                    "difference": -0.05,
+                    "lo": -0.125,
+                    "hi": 0.025,
+                    "excludes_zero": false
+                  },
+                  "mean_count": {
+                    "treatment": 3.5625,
+                    "reference": 3.6125,
+                    "difference": -0.05,
+                    "lo": -0.3875,
+                    "hi": 0.312812,
+                    "excludes_zero": false
+                  },
+                  "images_per_success": {
+                    "treatment": 2.352941,
+                    "reference": 2.105263,
+                    "difference": 0.247678,
+                    "lo": -0.09201,
+                    "hi": 1.21254,
+                    "excludes_zero": false
+                  },
+                  "effective": false
+                },
+                "8": {
+                  "units": 10,
+                  "exact_rate": {
+                    "treatment": 0.175,
+                    "reference": 0.2,
+                    "difference": -0.025,
+                    "lo": -0.1375,
+                    "hi": 0.075,
+                    "excludes_zero": false
+                  },
+                  "mean_count": {
+                    "treatment": 7.95,
+                    "reference": 7.875,
+                    "difference": 0.075,
+                    "lo": -0.725,
+                    "hi": 0.85,
+                    "excludes_zero": false
+                  },
+                  "images_per_success": {
+                    "treatment": 5.714286,
+                    "reference": 5.0,
+                    "difference": 0.714286,
+                    "lo": -1.94332,
+                    "hi": 8.627451,
+                    "excludes_zero": false
+                  },
+                  "effective": false
+                }
+              },
+              "level": "explicit"
+            },
+            "collection": {
+              "units": 20,
+              "units_by_n": {
+                "4": 10,
+                "8": 10
+              },
+              "images": {
+                "treatment": 160,
+                "reference": 560
+              },
+              "paired_images": {
+                "treatment": 160,
+                "reference": 160
+              },
+              "exact_rate": {
+                "treatment": 0.3125,
+                "reference": 0.3375,
+                "difference": -0.025,
+                "lo": -0.13125,
+                "hi": 0.068906,
+                "excludes_zero": false
+              },
+              "mean_count": {
+                "treatment": 5.575,
+                "reference": 5.74375,
+                "difference": -0.16875,
+                "lo": -0.6125,
+                "hi": 0.34375,
+                "excludes_zero": false
+              },
+              "images_per_success": {
+                "treatment": 3.2,
+                "reference": 2.962963,
+                "difference": 0.237037,
+                "lo": -0.757967,
+                "hi": 1.353383,
+                "excludes_zero": false
+              },
+              "mean_abs_error_change": 0.25625,
+              "effective": false,
+              "effective_by_n": {
+                "4": false,
+                "8": false
+              },
+              "direction": "inconclusive",
+              "per_n": {
+                "4": {
+                  "units": 10,
+                  "exact_rate": {
+                    "treatment": 0.375,
+                    "reference": 0.475,
+                    "difference": -0.1,
+                    "lo": -0.2625,
+                    "hi": 0.05,
+                    "excludes_zero": false
+                  },
+                  "mean_count": {
+                    "treatment": 3.4375,
+                    "reference": 3.6125,
+                    "difference": -0.175,
+                    "lo": -0.6125,
+                    "hi": 0.3,
+                    "excludes_zero": false
+                  },
+                  "images_per_success": {
+                    "treatment": 2.666667,
+                    "reference": 2.105263,
+                    "difference": 0.561404,
+                    "lo": -0.258621,
+                    "hi": 1.858311,
+                    "excludes_zero": false
+                  },
+                  "effective": false
+                },
+                "8": {
+                  "units": 10,
+                  "exact_rate": {
+                    "treatment": 0.25,
+                    "reference": 0.2,
+                    "difference": 0.05,
+                    "lo": -0.0625,
+                    "hi": 0.1625,
+                    "excludes_zero": false
+                  },
+                  "mean_count": {
+                    "treatment": 7.7125,
+                    "reference": 7.875,
+                    "difference": -0.1625,
+                    "lo": -0.912813,
+                    "hi": 0.750312,
+                    "excludes_zero": false
+                  },
+                  "images_per_success": {
+                    "treatment": 4.0,
+                    "reference": 5.0,
+                    "difference": -1.0,
+                    "lo": -3.589744,
+                    "hi": 1.714286,
+                    "excludes_zero": false
+                  },
+                  "effective": false
+                }
+              },
+              "level": "collection"
+            },
+            "casual": {
+              "units": 20,
+              "units_by_n": {
+                "4": 10,
+                "8": 10
+              },
+              "images": {
+                "treatment": 160,
+                "reference": 560
+              },
+              "paired_images": {
+                "treatment": 160,
+                "reference": 160
+              },
+              "exact_rate": {
+                "treatment": 0.325,
+                "reference": 0.3375,
+                "difference": -0.0125,
+                "lo": -0.125,
+                "hi": 0.10625,
+                "excludes_zero": false
+              },
+              "mean_count": {
+                "treatment": 5.625,
+                "reference": 5.74375,
+                "difference": -0.11875,
+                "lo": -0.4875,
+                "hi": 0.2125,
+                "excludes_zero": false
+              },
+              "images_per_success": {
+                "treatment": 3.076923,
+                "reference": 2.962963,
+                "difference": 0.11396,
+                "lo": -0.978305,
+                "hi": 1.415233,
+                "excludes_zero": false
+              },
+              "mean_abs_error_change": -0.04375,
+              "effective": false,
+              "effective_by_n": {
+                "4": false,
+                "8": false
+              },
+              "direction": "inconclusive",
+              "per_n": {
+                "4": {
+                  "units": 10,
+                  "exact_rate": {
+                    "treatment": 0.375,
+                    "reference": 0.475,
+                    "difference": -0.1,
+                    "lo": -0.2375,
+                    "hi": 0.0625,
+                    "excludes_zero": false
+                  },
+                  "mean_count": {
+                    "treatment": 3.575,
+                    "reference": 3.6125,
+                    "difference": -0.0375,
+                    "lo": -0.3625,
+                    "hi": 0.2625,
+                    "excludes_zero": false
+                  },
+                  "images_per_success": {
+                    "treatment": 2.666667,
+                    "reference": 2.105263,
+                    "difference": 0.561404,
+                    "lo": -0.37316,
+                    "hi": 2.020677,
+                    "excludes_zero": false
+                  },
+                  "effective": false
+                },
+                "8": {
+                  "units": 10,
+                  "exact_rate": {
+                    "treatment": 0.275,
+                    "reference": 0.2,
+                    "difference": 0.075,
+                    "lo": -0.075,
+                    "hi": 0.225,
+                    "excludes_zero": false
+                  },
+                  "mean_count": {
+                    "treatment": 7.675,
+                    "reference": 7.875,
+                    "difference": -0.2,
+                    "lo": -0.850312,
+                    "hi": 0.3875,
+                    "excludes_zero": false
+                  },
+                  "images_per_success": {
+                    "treatment": 3.636364,
+                    "reference": 5.0,
+                    "difference": -1.363636,
+                    "lo": -4.418047,
+                    "hi": 2.222222,
+                    "excludes_zero": false
+                  },
+                  "effective": false
+                }
+              },
+              "level": "casual"
+            }
+          },
+          "effective_levels": [],
+          "effective_cells": []
+        },
         "sd15": {
           "levels": {
             "word": {
@@ -1072,6 +1498,14 @@
     "in_original_proposal": false,
     "tested_cells": [
       {
+        "model": "flux",
+        "n": 4
+      },
+      {
+        "model": "flux",
+        "n": 8
+      },
+      {
         "model": "sd15",
         "n": 4
       },
@@ -1091,19 +1525,11 @@
       },
       {
         "model": "flux",
-        "n": 4
-      },
-      {
-        "model": "flux",
         "n": 5
       },
       {
         "model": "flux",
         "n": 6
-      },
-      {
-        "model": "flux",
-        "n": 8
       },
       {
         "model": "flux",
@@ -1262,8 +1688,10 @@
       {
         "model": "flux",
         "n": 4,
-        "tested": false,
-        "tested_remedies": [],
+        "tested": true,
+        "tested_remedies": [
+          "rephrase"
+        ],
         "remedies": {
           "retry": {
             "level": "numeral",
@@ -1273,11 +1701,11 @@
             "tested": true
           },
           "rephrase": {
-            "level": "",
-            "prob": null,
-            "seeds_per_prompt": null,
-            "images": 0,
-            "tested": false
+            "level": "word",
+            "prob": 0.4625,
+            "seeds_per_prompt": 8.0,
+            "images": 80,
+            "tested": true
           },
           "change scene": {
             "level": "",
@@ -1297,16 +1725,16 @@
         "reference_prob": 0.475,
         "retry_exact_rate": 0.475,
         "retry_images_per_success": 2.105263,
-        "best_alternative": null,
-        "best_alternative_level": null,
-        "best_alternative_exact_rate": null,
-        "best_alternative_images_per_success": null,
-        "best_alternative_to_retry_ratio": null,
+        "best_alternative": "rephrase",
+        "best_alternative_level": "word",
+        "best_alternative_exact_rate": 0.4625,
+        "best_alternative_images_per_success": 2.162162,
+        "best_alternative_to_retry_ratio": 0.973684,
         "cheapest": "retry",
         "cheapest_prob": 0.475,
         "cheapest_images_per_success": 2.105263,
         "recommended": "retry",
-        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.47 per image, 2.1 images/success)",
+        "recommendation": "under the 2x policy heuristic, keep retry: best alternative rephrase (word) has exact rate 0.46 vs retry 0.47 (0.97x, below 2x); retry is cheaper in images/success (2.1 vs 2.2)",
         "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
@@ -1412,8 +1840,10 @@
       {
         "model": "flux",
         "n": 8,
-        "tested": false,
-        "tested_remedies": [],
+        "tested": true,
+        "tested_remedies": [
+          "rephrase"
+        ],
         "remedies": {
           "retry": {
             "level": "numeral",
@@ -1423,11 +1853,11 @@
             "tested": true
           },
           "rephrase": {
-            "level": "",
-            "prob": null,
-            "seeds_per_prompt": null,
-            "images": 0,
-            "tested": false
+            "level": "casual",
+            "prob": 0.275,
+            "seeds_per_prompt": 8.0,
+            "images": 80,
+            "tested": true
           },
           "change scene": {
             "level": "",
@@ -1447,16 +1877,16 @@
         "reference_prob": 0.2,
         "retry_exact_rate": 0.2,
         "retry_images_per_success": 5.0,
-        "best_alternative": null,
-        "best_alternative_level": null,
-        "best_alternative_exact_rate": null,
-        "best_alternative_images_per_success": null,
-        "best_alternative_to_retry_ratio": null,
-        "cheapest": "retry",
-        "cheapest_prob": 0.2,
-        "cheapest_images_per_success": 5.0,
+        "best_alternative": "rephrase",
+        "best_alternative_level": "casual",
+        "best_alternative_exact_rate": 0.275,
+        "best_alternative_images_per_success": 3.636364,
+        "best_alternative_to_retry_ratio": 1.375,
+        "cheapest": "rephrase",
+        "cheapest_prob": 0.275,
+        "cheapest_images_per_success": 3.636364,
         "recommended": "retry",
-        "recommendation": "not tested for prompt-side remedies; retry is the reference (exact rate 0.20 per image, 5.0 images/success)",
+        "recommendation": "under the 2x policy heuristic, keep retry: best alternative rephrase (casual) has exact rate 0.28 vs retry 0.20 (1.38x, below 2x); best alternative is cheaper in images/success (3.6 vs 5.0)",
         "policy": "policy heuristic (2x reference exact rate), set before the intervention results were analysed; not written in the original proposal"
       },
       {
