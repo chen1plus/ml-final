@@ -249,10 +249,10 @@ or seed.
 | Prompt rewording and retry decision table | `results/study/interventions/` | 6, 7 |
 | Threshold sensitivity | `results/study/threshold_sensitivity.json` | Appendix A |
 | Report figures | `docs/figures/` | throughout |
-| Final talk slides | `assets/final_talk.pptx`, `assets/final_talk_zh.pptx` | – |
+| Final talk slides | `assets/Group22_Prompt_or_Dice_Roll.pptx` | – |
 
 The project history is in `docs/process/`: the proposal (`proposal.md`, slides
-`assets/proposal_talk_v2.pptx`), literature review, feasibility memo, the TA's
+`assets/proposal.pptx`), literature review, feasibility memo, the TA's
 mid-term feedback and how it was answered (`ta_feedback.md`), and every deviation from
 the proposal (`deviations.md`).
 
