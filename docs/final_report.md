@@ -330,10 +330,10 @@ The following breakdown was discussed and agreed on by all team members. Percent
 
 | Member | Share | What this person worked on |
 |---|---:|---|
-| 陳奕嘉 | 25% | Study design; proposal presentation; programming of the test pipeline; SD1.5 and SDXL image generation. |
+| 陳奕嘉 | 25% | Study design; proposal presentation; programming of the test pipeline; SD1.5 and SDXL image generation; final presentation. |
 | 謝承軒 | 25% | Study design; proposal presentation; SD1.5 and SDXL image generation; final presentation. |
-| 王品媛 | 25% | Study design; proposal presentation; FLUX.1-schnell image generation; human image labelling; final report. |
-| 黃羿慈 | 25% | Study design; proposal presentation; human image labelling; data analysis and interpretation of results; final report. |
+| 王品媛 | 25% | Study design; proposal presentation; FLUX.1-schnell image generation; human image labelling; final presentation; final report. |
+| 黃羿慈 | 25% | Study design; proposal presentation; human image labelling; data analysis and interpretation of results; final presentation; final report. |
 | **Total** | **100%** | |
 
 ---
